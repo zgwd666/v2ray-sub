@@ -1,0 +1,17 @@
+{
+  "repo": "zgwd666/v2ray-sub",
+  "branch": "main",
+  "max_output": 500,
+  "min_alive": 30,
+  "fetch": {
+    "timeout": 10,
+    "retries": 1,
+    "concurrency": 8
+  },
+  "tcp_check": {
+    "enabled": true,
+    "timeout": 3.0,
+    "concurrency": 100,
+    "max_check": 1500
+  }
+}
