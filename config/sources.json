@@ -1,7 +1,7 @@
 {
   "sources": [
-    { "name": "aiboboxx/v2rayfree", "url": "https://raw.githubusercontent.com/aiboboxx/v2rayfree/main/v2", "enabled": true },
-    { "name": "mfuu/v2ray", "url": "https://raw.githubusercontent.com/mfuu/v2ray/master/v2ray", "enabled": true },
+    { "name": "free-nodes/v2rayfree", "url": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub", "enabled": true },
+    { "name": "mfuu/FreeProxies", "url": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub", "enabled": true },
     { "name": "Pawdroid/Free-servers", "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", "enabled": true },
     { "name": "ripaojiedian/freenode", "url": "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub", "enabled": true },
     { "name": "peasoft/NoMoreWalls", "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt", "enabled": true },
