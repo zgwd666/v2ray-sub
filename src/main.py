@@ -1,4 +1,4 @@
-"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 测活 → 排序截断 → 输出。"""
+"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → sing-box 真实测速 → 综合排序截断 → 输出。"""
 import concurrent.futures
 import json
 import os
@@ -14,6 +14,7 @@ import check  # noqa: E402
 import fetch  # noqa: E402
 import parse  # noqa: E402
 import render  # noqa: E402
+import speedtest  # noqa: E402
 
 
 def load_json(path):
@@ -44,6 +45,25 @@ def collect(settings):
         for res in pool.map(one, sources):
             results.append(res)
     return results
+
+
+def rank_real(items):
+    """综合打分：真实延迟排名（越低越好）+ 下载速度排名（越快越好），各占一半权重。"""
+    n = len(items)
+    if n == 0:
+        return items
+    by_lat = sorted(range(n), key=lambda i: (items[i]["latency_ms"], -items[i]["speed_bps"]))
+    by_spd = sorted(range(n), key=lambda i: (-items[i]["speed_bps"], items[i]["latency_ms"]))
+    denom = max(1, n - 1)
+    score = [0.0] * n
+    for rank, i in enumerate(by_lat):
+        score[i] += 0.5 * rank / denom
+    for rank, i in enumerate(by_spd):
+        score[i] += 0.5 * rank / denom
+    for i, item in enumerate(items):
+        item["score"] = round(score[i], 4)
+    items.sort(key=lambda it: (it["score"], it["latency_ms"], -it["speed_bps"]))
+    return items
 
 
 def run():
@@ -96,11 +116,11 @@ def run():
         seen.add(key)
         unique.append(node)
 
-    # 4. TCP 测活
+    # 4. TCP 初筛
     tcp_cfg = settings.get("tcp_check", {})
     checked = 0
     if tcp_cfg.get("enabled", True):
-        candidates = unique[: int(tcp_cfg.get("max_check", 1500))]
+        candidates = unique[: int(tcp_cfg.get("max_check", 30000))]
         checked = len(candidates)
         alive = check.check_nodes(
             candidates,
@@ -111,18 +131,48 @@ def run():
     else:
         alive = [(node, None) for node in unique]
 
-    # 5. 截断
+    # 5. 真实测速：对 TCP 延迟最低的一批节点，用 sing-box 实测延迟与下载速度
     max_output = int(settings.get("max_output", 500))
-    final = alive[:max_output]
+    speed_cfg = settings.get("speed_check", {})
+    speed_tested = 0
+    speed_skipped = 0
+    real = []
+    if speed_cfg.get("enabled", True) and alive:
+        pool = alive[: int(speed_cfg.get("prefilter", 1500))]
+        speed_tested = len(pool)
+        try:
+            real, speed_skipped = speedtest.run(pool, speed_cfg)
+        except Exception as exc:
+            print("[speed] FAIL {} -> fallback to TCP order".format(exc))
+            real = []
+        real = rank_real(real)
+        print("[speed] prefilter={} ok={} unsupported={}".format(
+            speed_tested, len(real), speed_skipped))
 
-    # 6. 质量闸门：存活太少时不覆盖上一次结果
+    # 6. 选出最终输出：实测通过的按综合分（延迟 + 速度）排序，不足 max_output 时按 TCP 延迟补齐
+    final = []
+    used = set()
+    for item in real:
+        if len(final) >= max_output:
+            break
+        final.append({"node": item["node"], "latency_ms": item["latency_ms"],
+                      "speed_bps": item["speed_bps"], "real": True})
+        used.add(id(item["node"]))
+    for node, tcp_ms in alive:
+        if len(final) >= max_output:
+            break
+        if id(node) in used:
+            continue
+        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "real": False})
+
+    # 7. 质量闸门：存活太少时不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
     if len(final) < min_alive and os.path.exists(all_path):
         print("[gate] alive={} < min_alive={}, keep previous dist untouched".format(len(final), min_alive))
         return 0
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    proto_counts = Counter(node["protocol"] for node, _ in final)
+    proto_counts = Counter(item["node"]["protocol"] for item in final)
     stats = {
         "updated_at": now,
         "elapsed_s": round(time.monotonic() - started, 1),
@@ -136,21 +186,24 @@ def run():
         "unique": len(unique),
         "checked": checked,
         "alive": len(alive),
+        "speed_tested": speed_tested,
+        "speed_ok": len(real),
         "output": len(final),
         "by_protocol": {p: proto_counts.get(p, 0) for p in parse.SUPPORTED},
         "top": [
             {
-                "protocol": node["protocol"],
-                "name": node.get("name", ""),
-                "host": node["host"],
-                "port": node["port"],
-                "latency_ms": latency,
+                "protocol": item["node"]["protocol"],
+                "name": item["node"].get("name", ""),
+                "host": item["node"]["host"],
+                "port": item["node"]["port"],
+                "latency_ms": item["latency_ms"],
+                "speed_kbps": round(item["speed_bps"] / 1024.0, 1) if item["speed_bps"] is not None else None,
             }
-            for node, latency in final[:20]
+            for item in final[:20]
         ],
     }
 
-    # 7. 输出
+    # 8. 输出
     render.write_dist(dist_dir, final)
     render.write_stats(dist_dir, stats)
     readme = render.render_readme(stats, settings)
@@ -158,8 +211,8 @@ def run():
         fh.write(readme)
 
     print(
-        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} output={} in {}s".format(
-            raw_lines, len(parsed), len(unique), invalid, unsupported, len(alive), len(final),
+        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} speed_ok={} output={} in {}s".format(
+            raw_lines, len(parsed), len(unique), invalid, unsupported, len(alive), len(real), len(final),
             stats["elapsed_s"],
         )
     )

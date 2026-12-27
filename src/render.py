@@ -19,13 +19,13 @@ def _clean(text, limit=40):
 
 
 def write_dist(dist_dir, items):
-    """items: [(node, latency_ms)]，调用前已排序并截断。"""
+    """items: [{"node", "latency_ms", "speed_bps", ...}]，调用前已排序并截断。"""
     os.makedirs(dist_dir, exist_ok=True)
-    all_lines = [node["raw"] for node, _ in items]
+    all_lines = [item["node"]["raw"] for item in items]
     with open(os.path.join(dist_dir, "all.txt"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(_b64("\n".join(all_lines)))
     for proto in PROTOCOL_ORDER:
-        lines = [node["raw"] for node, _ in items if node["protocol"] == proto]
+        lines = [item["node"]["raw"] for item in items if item["node"]["protocol"] == proto]
         path = os.path.join(dist_dir, proto + ".txt")
         if lines:
             with open(path, "w", encoding="utf-8", newline="\n") as fh:
@@ -54,15 +54,15 @@ def render_readme(stats, settings):
     out = []
     out.append("# v2ray-sub")
     out.append("")
-    out.append("自动聚合公开 V2ray 订阅源：抓取 → 解码 → 解析 → 去重 → TCP 测活 → 排序截断。"
-               "每 6 小时由 GitHub Actions 自动更新，无需人工干预。")
+    out.append("自动聚合公开 V2ray 订阅源：抓取 → 解码 → 解析 → 去重 → TCP 初筛 → sing-box 真实测速"
+               "（延迟 + 下载速度）→ 综合排序截断。每 6 小时由 GitHub Actions 自动更新，无需人工干预。")
     out.append("")
     out.append("> 本项目只聚合公开分享的节点链接，不托管、不运营任何节点。公开免费节点安全性未知，"
                "请勿用于登录账号、支付等敏感操作；使用前请自行评估风险，并遵守所在地区的法律法规。")
     out.append("")
     out.append("## 订阅地址")
     out.append("")
-    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟从低到高排序）：")
+    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟与下载速度综合排序，越靠前越好）：")
     out.append("")
     out.append("| 文件 | 内容 | 链接 |")
     out.append("| --- | --- | --- |")
@@ -77,6 +77,10 @@ def render_readme(stats, settings):
     out.append("- 最后更新：{}".format(stats.get("updated_at", "-")))
     out.append("- 输出节点：{} 条（上限 {}）".format(stats.get("output", 0), max_out))
     out.append("- 存活率：{} / {}（{:.1f}%）".format(alive, unique, rate))
+    speed_ok = stats.get("speed_ok", 0)
+    speed_tested = stats.get("speed_tested", 0)
+    if speed_tested:
+        out.append("- 真实测速：TCP 延迟最低的 {} 个节点经 sing-box 实测，通过 {} 个".format(speed_tested, speed_ok))
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     out.append("")
@@ -87,21 +91,29 @@ def render_readme(stats, settings):
     out.append("")
     top = stats.get("top", [])
     if top:
-        out.append("## 延迟最低的 {} 个节点".format(len(top)))
+        out.append("## 延迟低、速度快的 {} 个节点".format(len(top)))
         out.append("")
-        out.append("| # | 名称 | 协议 | 地址 | 延迟 |")
-        out.append("| --- | --- | --- | --- | --- |")
+        out.append("| # | 名称 | 协议 | 地址 | 延迟 | 下载速度 |")
+        out.append("| --- | --- | --- | --- | --- | --- |")
         for i, item in enumerate(top, 1):
             latency = item.get("latency_ms")
             lat = "{} ms".format(latency) if latency is not None else "-"
-            out.append("| {} | {} | {} | {}:{} | {} |".format(
+            kbps = item.get("speed_kbps")
+            if kbps is None:
+                spd = "-"
+            elif kbps >= 1024:
+                spd = "{:.1f} MB/s".format(kbps / 1024.0)
+            else:
+                spd = "{:.0f} KB/s".format(kbps)
+            out.append("| {} | {} | {} | {}:{} | {} | {} |".format(
                 i, _clean(item.get("name")), item.get("protocol", ""),
-                item.get("host", ""), item.get("port", ""), lat))
+                item.get("host", ""), item.get("port", ""), lat, spd))
         out.append("")
     out.append("## 配置")
     out.append("")
     out.append("- 订阅源：`config/sources.json`，增删条目即可，`enabled` 设为 false 可临时停用。")
-    out.append("- 参数：`config/settings.json`，可调节点上限、测活开关与超时、最低存活阈值。")
+    out.append("- 参数：`config/settings.json`，可调节点上限、TCP 初筛、真实测速（开关、并发、超时、测速地址）、最低存活阈值。")
+    out.append("- 真实测速依赖 `sing-box` 与 `curl`，GitHub Actions 工作流会自动安装；本地运行需自行准备。")
     out.append("- 手动触发：仓库 Actions 页面里选择 Update subscription → Run workflow。")
     out.append("")
     return "\n".join(out)

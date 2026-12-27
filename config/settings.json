@@ -4,14 +4,27 @@
   "max_output": 500,
   "min_alive": 30,
   "fetch": {
-    "timeout": 10,
+    "timeout": 20,
     "retries": 1,
     "concurrency": 8
   },
   "tcp_check": {
     "enabled": true,
-    "timeout": 3.0,
-    "concurrency": 100,
-    "max_check": 1500
+    "timeout": 2.5,
+    "concurrency": 250,
+    "max_check": 30000
+  },
+  "speed_check": {
+    "enabled": true,
+    "singbox": "sing-box",
+    "prefilter": 1600,
+    "batch": 60,
+    "base_port": 21000,
+    "concurrency": 32,
+    "latency_timeout": 6,
+    "speed_timeout": 8,
+    "latency_url": "https://www.gstatic.com/generate_204",
+    "speed_url": "http://cachefly.cachefly.net/10mb.test",
+    "min_speed_bytes": 100000
   }
 }

@@ -4,7 +4,7 @@ import re
 import time
 import urllib.request
 
-MAX_BYTES = 2 * 1024 * 1024  # 单个源最多读取 2MB，防止异常大文件拖慢任务
+MAX_BYTES = 6 * 1024 * 1024  # 单个源最多读取 6MB，防止异常大文件拖慢任务
 
 
 def _try_b64(text):

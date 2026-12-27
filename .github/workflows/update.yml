@@ -15,7 +15,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,6 +24,13 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
+      - name: Install sing-box
+        run: |
+          curl -fsSL -o /tmp/sb.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz
+          tar -xzf /tmp/sb.tar.gz -C /tmp
+          sudo install "$(find /tmp -maxdepth 3 -type f -name sing-box | head -n1)" /usr/local/bin/sing-box
+          sing-box version
 
       - name: Run aggregator
         run: python src/main.py

@@ -1,0 +1,410 @@
+"""基于 sing-box 的真实延迟与下载速度测试。
+
+把候选节点转换成 sing-box 出站配置，按批次在本机启动 sing-box（每个节点一个本地
+SOCKS 端口），再用 curl 经对应端口访问测速地址，得到真实延迟（毫秒）和下载速度（字节/秒）。
+"""
+import base64
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import parse_qs, urlsplit
+
+SS_METHODS = {
+    "none", "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
+    "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
+    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
+    "aes-128-ctr", "aes-192-ctr", "aes-256-ctr", "rc4-md5", "chacha20-ietf", "xchacha20",
+}
+UTLS_FP = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
+DEFAULT_LATENCY_URL = "https://www.gstatic.com/generate_204"
+DEFAULT_SPEED_URL = "https://speed.cloudflare.com/__down?bytes=10000000"
+
+
+def _log(msg):
+    sys.stdout.write(msg + "\n")
+    sys.stdout.flush()
+
+
+def _b64(text):
+    s = re.sub(r"\s+", "", text or "").replace("-", "+").replace("_", "/")
+    s += "=" * ((-len(s)) % 4)
+    return base64.b64decode(s)
+
+
+def _q(query, *names, default=""):
+    for n in names:
+        v = query.get(n)
+        if v and v[0]:
+            return v[0].strip()
+    return default
+
+
+def _transport(net, header_type, host, path, service=""):
+    """返回 (transport, ok)；ok=False 表示传输方式暂不支持真实测速。"""
+    net = (net or "tcp").lower()
+    if net in ("tcp", "raw", ""):
+        if (header_type or "").lower() == "http":
+            t = {"type": "http", "path": path or "/"}
+            if host:
+                t["host"] = [host]
+            return t, True
+        return None, True
+    if net == "ws":
+        t = {"type": "ws", "path": path or "/"}
+        if host:
+            t["headers"] = {"Host": host}
+        return t, True
+    if net == "grpc":
+        return {"type": "grpc", "service_name": service or path}, True
+    if net in ("http", "h2"):
+        t = {"type": "http", "path": path or "/"}
+        if host:
+            t["host"] = [host]
+        return t, True
+    return None, False
+
+
+def _vmess_out(node, tag):
+    body = node["raw"].split("://", 1)[1].split("#", 1)[0].strip()
+    try:
+        p = json.loads(_b64(body).decode("utf-8", "replace"))
+    except Exception:
+        return None
+    if not isinstance(p, dict):
+        return None
+    try:
+        port = int(str(p.get("port")).strip())
+    except Exception:
+        return None
+    server = str(p.get("add") or "").strip()
+    uuid = str(p.get("id") or "").strip()
+    if not server or not uuid:
+        return None
+    transport, ok = _transport(
+        str(p.get("net") or "tcp"), str(p.get("type") or ""),
+        str(p.get("host") or ""), str(p.get("path") or ""),
+    )
+    if not ok:
+        return None
+    scy = str(p.get("scy") or "auto").strip().lower()
+    if scy not in ("auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305", "aes-128-ctr"):
+        scy = "auto"
+    try:
+        aid = int(str(p.get("aid") or 0).strip() or 0)
+    except Exception:
+        aid = 0
+    out = {"type": "vmess", "tag": tag, "server": server, "server_port": port,
+           "uuid": uuid, "security": scy, "alter_id": aid}
+    if transport:
+        out["transport"] = transport
+    tls_flag = str(p.get("tls") or "").strip().lower()
+    if tls_flag in ("tls", "reality", "true", "1"):
+        fp = str(p.get("fp") or "").strip().lower()
+        tls = {"enabled": True, "insecure": True,
+               "server_name": str(p.get("sni") or p.get("host") or server).strip()}
+        if fp in UTLS_FP:
+            tls["utls"] = {"enabled": True, "fingerprint": fp}
+        out["tls"] = tls
+    return out
+
+
+def _url_out(node, tag):
+    proto = node["protocol"]
+    parts = urlsplit(node["raw"])
+    q = parse_qs(parts.query)
+    net = _q(q, "type", default="tcp").lower() or "tcp"
+    header_type = _q(q, "headerType").lower()
+    host = _q(q, "host")
+    path = _q(q, "path")
+    service = _q(q, "serviceName")
+    sni = _q(q, "sni", "peer")
+    fp = _q(q, "fp").lower()
+    alpn = _q(q, "alpn")
+    security = _q(q, "security", default="tls" if proto == "trojan" else "").lower()
+    flow = _q(q, "flow").lower()
+
+    transport, ok = _transport(net, header_type, host, path, service)
+    if not ok:
+        return None
+
+    server_name = sni or host or node["host"]
+    tls = {"enabled": True, "server_name": server_name, "insecure": True}
+    if fp in UTLS_FP:
+        tls["utls"] = {"enabled": True, "fingerprint": fp}
+    if alpn:
+        tls["alpn"] = [a for a in alpn.split(",") if a]
+
+    if security == "reality":
+        pbk = _q(q, "pbk", "publicKey")
+        sid = _q(q, "sid", "shortId")
+        if not pbk:
+            return None
+        tls.pop("insecure", None)
+        if "utls" not in tls:
+            tls["utls"] = {"enabled": True, "fingerprint": "chrome"}
+        tls["reality"] = {"enabled": True, "public_key": pbk, "short_id": sid}
+    elif proto == "trojan":
+        security = "tls"  # sing-box 的 trojan 出站默认启用 TLS
+    elif security not in ("tls", "xtls", "true", "1"):
+        tls = None
+
+    out = {"type": proto, "tag": tag, "server": node["host"], "server_port": node["port"]}
+    if proto == "vless":
+        out["uuid"] = node["credential"]
+        if flow == "xtls-rprx-vision":
+            if net not in ("tcp", "raw") or security not in ("tls", "reality"):
+                return None
+            out["flow"] = "xtls-rprx-vision"
+    else:
+        out["password"] = node["credential"]
+    if transport:
+        out["transport"] = transport
+    if tls:
+        out["tls"] = tls
+    return out
+
+
+def _ss_out(node, tag):
+    method, _, password = node["credential"].partition(":")
+    method = method.strip().lower()
+    if method not in SS_METHODS:
+        return None
+    return {"type": "shadowsocks", "tag": tag, "server": node["host"], "server_port": node["port"],
+            "method": method, "password": password}
+
+
+def to_outbound(node, tag):
+    """把节点对象转成 sing-box 出站配置；无法转换（不支持的传输/加密）返回 None。"""
+    try:
+        proto = node.get("protocol")
+        if proto == "vmess":
+            return _vmess_out(node, tag)
+        if proto in ("vless", "trojan"):
+            return _url_out(node, tag)
+        if proto == "ss":
+            return _ss_out(node, tag)
+    except Exception:
+        return None
+    return None
+
+
+def _find_exe(cfg):
+    exe = os.environ.get("SINGBOX_BIN") or cfg.get("singbox") or "sing-box"
+    return exe
+
+
+def _build_config(batch, base_port):
+    inbounds = []
+    outbounds = []
+    rules = []
+    for j, item in enumerate(batch):
+        inbounds.append({"type": "mixed", "tag": "in%d" % j, "listen": "127.0.0.1",
+                         "listen_port": base_port + j})
+        outbounds.append(item["out"])
+        rules.append({"inbound": ["in%d" % j], "outbound": item["out"]["tag"]})
+    return {"log": {"level": "error"}, "inbounds": inbounds, "outbounds": outbounds,
+            "route": {"rules": rules}}
+
+
+def _wait_ports(ports, proc, deadline):
+    pending = list(ports)
+    while pending:
+        if proc.poll() is not None:
+            return False
+        still = []
+        for port in pending:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.15):
+                    pass
+            except OSError:
+                still.append(port)
+        pending = still
+        if pending:
+            if time.monotonic() > deadline:
+                return False
+            time.sleep(0.05)
+    return True
+
+
+def _start_batch(exe, batch, base_port, workdir):
+    """启动一个 sing-box 实例；成功返回 proc，失败返回 (None, 错误摘要)。"""
+    path = os.path.join(workdir, "sb-%d.json" % base_port)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(_build_config(batch, base_port), fh)
+    try:
+        proc = subprocess.Popen([exe, "run", "-c", path], cwd=workdir,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except Exception as exc:
+        return None, str(exc)[:120]
+    ports = [base_port + j for j in range(len(batch))]
+    if not _wait_ports(ports, proc, time.monotonic() + 10):
+        err = ""
+        try:
+            proc.kill()
+            data = proc.stderr.read() or b""
+            lines = [ln for ln in data.decode("utf-8", "replace").strip().splitlines() if ln.strip()]
+            err = " | ".join(lines[-2:])[:160]
+        except Exception:
+            pass
+        return None, err
+    return proc, ""
+
+
+def _curl(args, timeout):
+    try:
+        p = subprocess.run(["curl", "-sS"] + args, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=timeout)
+        return p.stdout.decode("utf-8", "replace").strip()
+    except Exception:
+        return ""
+
+
+def _test_latency(port, cfg, timeout):
+    url = cfg.get("latency_url") or DEFAULT_LATENCY_URL
+    out = _curl(["-o", os.devnull, "-k", "-x", "socks5h://127.0.0.1:%d" % port,
+                 "--connect-timeout", str(timeout), "--max-time", str(timeout),
+                 "-w", "%{http_code} %{time_total}", url], timeout + 5)
+    parts = out.split()
+    if len(parts) == 2 and parts[0] in ("200", "204"):
+        try:
+            return int(float(parts[1]) * 1000)
+        except ValueError:
+            return None
+    return None
+
+
+def _test_speed(port, cfg, timeout):
+    url = cfg.get("speed_url") or DEFAULT_SPEED_URL
+    out = _curl(["-o", os.devnull, "-k", "-x", "socks5h://127.0.0.1:%d" % port,
+                 "--max-time", str(timeout),
+                 "-w", "%{http_code} %{speed_download} %{size_download}", url], timeout + 5)
+    parts = out.split()
+    if len(parts) == 3 and parts[0] in ("200", "206"):
+        try:
+            speed = float(parts[1])
+            size = float(parts[2])
+        except ValueError:
+            return None
+        if size >= float(cfg.get("min_speed_bytes", 100000)):
+            return int(speed)
+    return None
+
+
+def _run_one(exe, batch, alloc, cfg, workdir, results, log):
+    """测一批节点；sing-box 起不来就二分拆批，定位到具体的问题节点。"""
+    workers = int(cfg.get("concurrency", 32))
+    lat_t = float(cfg.get("latency_timeout", 6))
+    spd_t = float(cfg.get("speed_timeout", 8))
+    base_port = alloc[0]
+    alloc[0] += len(batch) + 2
+    proc, err = _start_batch(exe, batch, base_port, workdir)
+    if proc is None:
+        if len(batch) == 1:
+            log("[speed] skip %.60s (%s)" % (batch[0]["node"].get("name") or batch[0]["node"]["host"], err))
+            return
+        mid = len(batch) // 2
+        _run_one(exe, batch[:mid], alloc, cfg, workdir, results, log)
+        _run_one(exe, batch[mid:], alloc, cfg, workdir, results, log)
+        return
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            lat_futs = {pool.submit(_test_latency, base_port + j, cfg, lat_t): j for j in range(len(batch))}
+            lat = {}
+            for fut in concurrent.futures.as_completed(lat_futs):
+                j = lat_futs[fut]
+                try:
+                    lat[j] = fut.result()
+                except Exception:
+                    lat[j] = None
+            spd_futs = {pool.submit(_test_speed, base_port + j, cfg, spd_t): j
+                        for j, v in lat.items() if v is not None}
+            spd = {}
+            for fut in concurrent.futures.as_completed(spd_futs):
+                j = spd_futs[fut]
+                try:
+                    spd[j] = fut.result()
+                except Exception:
+                    spd[j] = None
+        for j, v in lat.items():
+            if v is None:
+                continue
+            item = batch[j]
+            results.append({"node": item["node"], "tcp_ms": item["tcp_ms"],
+                            "latency_ms": v, "speed_bps": spd.get(j) or 0})
+    finally:
+        try:
+            proc.kill()
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+        for stream in (proc.stderr,):
+            try:
+                if stream:
+                    stream.close()
+            except Exception:
+                pass
+
+
+def run(nodes, cfg=None, log=_log):
+    """nodes: [(node, tcp_ms), ...] 按 TCP 延迟排好序的候选。
+
+    返回 (results, skipped)：results 为 [{"node","tcp_ms","latency_ms","speed_bps"}]，
+    skipped 是无法转换成 sing-box 出站而跳过的节点数。
+    """
+    cfg = cfg or {}
+    exe = _find_exe(cfg)
+    batch_size = max(1, int(cfg.get("batch", 60)))
+    prepared = []
+    skipped = 0
+    for i, pair in enumerate(nodes):
+        node, tcp_ms = pair[0], pair[1]
+        out = to_outbound(node, "out%d" % i)
+        if out is None:
+            skipped += 1
+            continue
+        prepared.append({"node": node, "tcp_ms": tcp_ms, "out": out})
+
+    results = []
+    workdir = tempfile.mkdtemp(prefix="v2speed-")
+    alloc = [int(cfg.get("base_port", 21000))]
+    batches = [prepared[i:i + batch_size] for i in range(0, len(prepared), batch_size)]
+    try:
+        for bi, batch in enumerate(batches):
+            _run_one(exe, batch, alloc, cfg, workdir, results, log)
+            log("[speed] batch %d/%d done, ok=%d" % (bi + 1, len(batches), len(results)))
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    return results, skipped
+
+
+if __name__ == "__main__":
+    # 本地自测：python speedtest.py nodes.txt [sing-box 路径]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import parse as vparse
+
+    if len(sys.argv) < 2:
+        print("usage: python speedtest.py <nodes.txt> [sing-box path]")
+        sys.exit(1)
+    if len(sys.argv) > 2:
+        os.environ["SINGBOX_BIN"] = sys.argv[2]
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        raw_lines = [ln.strip() for ln in fh if ln.strip()]
+    nodes = []
+    for ln in raw_lines:
+        n = vparse.parse_line(ln)
+        if n is not None:
+            nodes.append((n, 0))
+    print("parsed nodes:", len(nodes))
+    res, skipped = run(nodes)
+    print("tested ok:", len(res), "skipped:", skipped)
+    for r in res:
+        sys.stdout.buffer.write(("  %-8s %6d ms  %8.1f KB/s  %s" % (
+            r["node"]["protocol"], r["latency_ms"], r["speed_bps"] / 1024.0,
+            (r["node"].get("name") or r["node"]["host"])[:40])).encode("utf-8") + b"\n")
