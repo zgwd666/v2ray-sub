@@ -21,6 +21,70 @@ def _clean(text, limit=40):
     return s or "-"
 
 
+# ISO 3166-1 alpha-2 → 中文地区名（地区代码来自 Cloudflare trace 的 loc 字段）
+REGION_NAMES = {
+    "US": "美国", "CA": "加拿大", "MX": "墨西哥", "BR": "巴西", "AR": "阿根廷", "CL": "智利",
+    "CO": "哥伦比亚", "PE": "秘鲁", "VE": "委内瑞拉", "EC": "厄瓜多尔", "UY": "乌拉圭",
+    "PY": "巴拉圭", "BO": "玻利维亚", "CR": "哥斯达黎加", "PA": "巴拿马", "GT": "危地马拉",
+    "DO": "多米尼加", "PR": "波多黎各", "CU": "古巴", "JM": "牙买加", "TT": "特立尼达和多巴哥",
+    "BS": "巴哈马", "BB": "巴巴多斯", "HN": "洪都拉斯", "SV": "萨尔瓦多", "NI": "尼加拉瓜",
+    "HT": "海地", "GY": "圭亚那", "SR": "苏里南", "BZ": "伯利兹", "AW": "阿鲁巴",
+    "CW": "库拉索", "VG": "英属维尔京群岛", "KY": "开曼群岛", "BM": "百慕大", "GL": "格陵兰",
+    "GB": "英国", "DE": "德国", "FR": "法国", "NL": "荷兰", "IT": "意大利", "ES": "西班牙",
+    "PT": "葡萄牙", "BE": "比利时", "CH": "瑞士", "AT": "奥地利", "SE": "瑞典", "NO": "挪威",
+    "DK": "丹麦", "FI": "芬兰", "IE": "爱尔兰", "PL": "波兰", "CZ": "捷克", "SK": "斯洛伐克",
+    "HU": "匈牙利", "RO": "罗马尼亚", "BG": "保加利亚", "GR": "希腊", "HR": "克罗地亚",
+    "SI": "斯洛文尼亚", "RS": "塞尔维亚", "BA": "波黑", "ME": "黑山", "MK": "北马其顿",
+    "AL": "阿尔巴尼亚", "XK": "科索沃", "UA": "乌克兰", "BY": "白俄罗斯", "MD": "摩尔多瓦",
+    "LT": "立陶宛", "LV": "拉脱维亚", "EE": "爱沙尼亚", "IS": "冰岛", "LU": "卢森堡",
+    "MT": "马耳他", "CY": "塞浦路斯", "MC": "摩纳哥", "AD": "安道尔", "SM": "圣马力诺",
+    "LI": "列支敦士登", "GI": "直布罗陀", "FO": "法罗群岛", "AX": "奥兰群岛", "JE": "泽西",
+    "GG": "根西", "IM": "马恩岛",
+    "RU": "俄罗斯", "TR": "土耳其", "CN": "中国", "HK": "中国香港", "MO": "中国澳门",
+    "TW": "中国台湾", "JP": "日本", "KR": "韩国", "KP": "朝鲜", "SG": "新加坡",
+    "MY": "马来西亚", "TH": "泰国", "VN": "越南", "PH": "菲律宾", "ID": "印度尼西亚",
+    "IN": "印度", "PK": "巴基斯坦", "BD": "孟加拉国", "LK": "斯里兰卡", "NP": "尼泊尔",
+    "MM": "缅甸", "KH": "柬埔寨", "LA": "老挝", "BN": "文莱", "MN": "蒙古",
+    "KZ": "哈萨克斯坦", "UZ": "乌兹别克斯坦", "KG": "吉尔吉斯斯坦", "TJ": "塔吉克斯坦",
+    "TM": "土库曼斯坦", "AZ": "阿塞拜疆", "AM": "亚美尼亚", "GE": "格鲁吉亚", "IR": "伊朗",
+    "IQ": "伊拉克", "IL": "以色列", "JO": "约旦", "LB": "黎巴嫩", "SY": "叙利亚",
+    "SA": "沙特阿拉伯", "AE": "阿联酋", "QA": "卡塔尔", "KW": "科威特", "BH": "巴林",
+    "OM": "阿曼", "YE": "也门", "AF": "阿富汗", "PS": "巴勒斯坦",
+    "AU": "澳大利亚", "NZ": "新西兰", "FJ": "斐济", "PG": "巴布亚新几内亚", "GU": "关岛",
+    "SB": "所罗门群岛", "VU": "瓦努阿图", "WS": "萨摩亚", "TO": "汤加", "NC": "新喀里多尼亚",
+    "PF": "法属波利尼西亚",
+    "ZA": "南非", "EG": "埃及", "MA": "摩洛哥", "DZ": "阿尔及利亚", "TN": "突尼斯",
+    "LY": "利比亚", "NG": "尼日利亚", "KE": "肯尼亚", "ET": "埃塞俄比亚", "GH": "加纳",
+    "TZ": "坦桑尼亚", "UG": "乌干达", "AO": "安哥拉", "MZ": "莫桑比克", "ZW": "津巴布韦",
+    "ZM": "赞比亚", "CM": "喀麦隆", "CI": "科特迪瓦", "SN": "塞内加尔", "ML": "马里",
+    "BF": "布基纳法索", "NE": "尼日尔", "TD": "乍得", "SD": "苏丹", "SS": "南苏丹",
+    "SO": "索马里", "RW": "卢旺达", "BI": "布隆迪", "MU": "毛里求斯", "MG": "马达加斯加",
+    "BW": "博茨瓦纳", "NA": "纳米比亚", "SZ": "斯威士兰", "LS": "莱索托", "MW": "马拉维",
+    "GA": "加蓬", "CG": "刚果（布）", "CD": "刚果（金）", "CF": "中非", "DJ": "吉布提",
+    "ER": "厄立特里亚", "GM": "冈比亚", "GN": "几内亚", "GW": "几内亚比绍", "LR": "利比里亚",
+    "SL": "塞拉利昂", "TG": "多哥", "BJ": "贝宁", "MR": "毛里塔尼亚", "CV": "佛得角",
+    "ST": "圣多美和普林西比", "SC": "塞舌尔", "KM": "科摩罗",
+}
+
+
+def region_flag(code):
+    """由两字母地区代码生成国旗 emoji。"""
+    c = (code or "").strip().upper()
+    if len(c) != 2 or not c.isalpha():
+        return ""
+    return "".join(chr(0x1F1E6 + ord(ch) - 65) for ch in c)
+
+
+def region_label(code):
+    """把地区代码转成 “🇺🇸 美国”；代码不在表里时退化为 “🇽🇽 XX”，空值返回 “未知地区”。"""
+    c = (code or "").strip().upper()
+    if not c:
+        return "未知地区"
+    label = REGION_NAMES.get(c, c)
+    flag = region_flag(c)
+    return flag + " " + label if flag else label
+
+
 def format_speed(speed_bps):
     """把字节/秒格式化成客户端名称里的速度文字，统一用 MB/s 并保留两位小数。"""
     if speed_bps is None:
@@ -28,14 +92,20 @@ def format_speed(speed_bps):
     return "{:.2f}MB/s".format(speed_bps / (1024.0 * 1024.0))
 
 
-def decorate_raw(node, latency_ms=None, speed_bps=None):
-    """把“延迟 + 下载速度”写进节点的显示名，客户端列表里一眼能看到。
+def decorate_raw(node, latency_ms=None, speed_bps=None, region=None):
+    """把“地区 + 延迟 + 下载速度”写进节点的显示名，客户端列表里一眼能看到。
 
-    名称格式：<原名> | 54ms 161.24MB/s；只过了 TCP 初筛、没实测的标 <原名> | 54ms 未测速。
+    名称格式：<原名> | 🇺🇸 美国 75ms 39.53MB/s；
+    实测通过但查不到出口地区：<原名> | 未知地区 75ms 39.53MB/s；
+    只过了 TCP 初筛、没实测的：<原名> | 54ms 未测速。
     vmess 改 JSON 里的 ps 字段后重新 base64；vless/trojan/ss 改写 # 后面的备注。
     """
     orig = " ".join(str(node.get("name") or "").replace("#", " ").split())
     parts = []
+    if region:
+        parts.append(region_label(region))
+    elif speed_bps is not None:
+        parts.append("未知地区")
     if latency_ms is not None:
         parts.append("{:.0f}ms".format(latency_ms))
     parts.append(format_speed(speed_bps) or "未测速")
@@ -64,7 +134,7 @@ def write_dist(dist_dir, items):
     os.makedirs(dist_dir, exist_ok=True)
 
     def line(item):
-        return decorate_raw(item["node"], item.get("latency_ms"), item.get("speed_bps"))
+        return decorate_raw(item["node"], item.get("latency_ms"), item.get("speed_bps"), item.get("region"))
 
     all_lines = [line(item) for item in items]
     with open(os.path.join(dist_dir, "all.txt"), "w", encoding="utf-8", newline="\n") as fh:
@@ -109,7 +179,7 @@ def render_readme(stats, settings):
     out.append("")
     out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟与下载速度综合排序，越靠前越好）：")
     out.append("")
-    out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 54ms 161.24MB/s\"（延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度，统一用 MB/s 保留两位小数）；只过了 TCP 初筛、未实测的节点标 \"未测速\"。")
+    out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 🇺🇸 美国 75ms 39.53MB/s\"（地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区，延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度，统一用 MB/s 保留两位小数）；只过了 TCP 初筛、未实测的节点标 \"未测速\"。")
     out.append("")
     out.append("| 文件 | 内容 | 链接 |")
     out.append("| --- | --- | --- |")
@@ -140,15 +210,15 @@ def render_readme(stats, settings):
     if top:
         out.append("## 延迟低、速度快的 {} 个节点".format(len(top)))
         out.append("")
-        out.append("| # | 名称 | 协议 | 地址 | 延迟 | 下载速度 |")
-        out.append("| --- | --- | --- | --- | --- | --- |")
+        out.append("| # | 名称 | 地区 | 协议 | 地址 | 延迟 | 下载速度 |")
+        out.append("| --- | --- | --- | --- | --- | --- | --- |")
         for i, item in enumerate(top, 1):
             latency = item.get("latency_ms")
             lat = "{} ms".format(latency) if latency is not None else "-"
             kbps = item.get("speed_kbps")
             spd = "-" if kbps is None else "{:.2f} MB/s".format(kbps / 1024.0)
-            out.append("| {} | {} | {} | {}:{} | {} | {} |".format(
-                i, _clean(item.get("name")), item.get("protocol", ""),
+            out.append("| {} | {} | {} | {} | {}:{} | {} | {} |".format(
+                i, _clean(item.get("name")), region_label(item.get("region")), item.get("protocol", ""),
                 item.get("host", ""), item.get("port", ""), lat, spd))
         out.append("")
     out.append("## 配置")

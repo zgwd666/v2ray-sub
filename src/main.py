@@ -189,14 +189,14 @@ def run():
         if len(final) >= max_output:
             break
         final.append({"node": item["node"], "latency_ms": item["latency_ms"],
-                      "speed_bps": item["speed_bps"], "real": True})
+                      "speed_bps": item["speed_bps"], "region": item.get("region"), "real": True})
         used.add(id(item["node"]))
     for node, tcp_ms in alive:
         if len(final) >= max_output:
             break
         if id(node) in used:
             continue
-        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "real": False})
+        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False})
 
     # 7. 质量闸门：存活太少时不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
@@ -231,6 +231,7 @@ def run():
                 "port": item["node"]["port"],
                 "latency_ms": item["latency_ms"],
                 "speed_kbps": round(item["speed_bps"] / 1024.0, 1) if item["speed_bps"] is not None else None,
+                "region": item.get("region"),
             }
             for item in final[:20]
         ],

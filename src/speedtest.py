@@ -25,6 +25,7 @@ SS_METHODS = {
 UTLS_FP = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 DEFAULT_LATENCY_URL = "https://www.gstatic.com/generate_204"
 DEFAULT_SPEED_URL = "https://speed.cloudflare.com/__down?bytes=10000000"
+DEFAULT_REGION_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
 
 def _log(msg):
@@ -297,11 +298,26 @@ def _test_speed(port, cfg, timeout):
     return None
 
 
+def _test_region(port, cfg, timeout):
+    """经节点访问 Cloudflare trace，取出口 IP 所在国家/地区代码（trace 里的 loc=XX）。"""
+    url = cfg.get("region_url") or DEFAULT_REGION_URL
+    out = _curl(["-k", "-x", "socks5h://127.0.0.1:%d" % port,
+                 "--connect-timeout", str(timeout), "--max-time", str(timeout), url], timeout + 5)
+    for line in out.splitlines():
+        if line.startswith("loc="):
+            code = line[4:].strip().upper()
+            if len(code) == 2 and code.isalpha() and code not in ("XX",):
+                return code
+            return None
+    return None
+
+
 def _run_one(exe, batch, alloc, cfg, workdir, results, log):
     """测一批节点；sing-box 起不来就二分拆批，定位到具体的问题节点。"""
     workers = int(cfg.get("concurrency", 32))
     lat_t = float(cfg.get("latency_timeout", 6))
     spd_t = float(cfg.get("speed_timeout", 8))
+    reg_t = float(cfg.get("region_timeout", 5))
     base_port = alloc[0]
     alloc[0] += len(batch) + 2
     proc, err = _start_batch(exe, batch, base_port, workdir)
@@ -332,6 +348,15 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
                     spd[j] = fut.result()
                 except Exception:
                     spd[j] = None
+            passed = [j for j, v in lat.items() if v is not None and spd.get(j) is not None]
+            reg_futs = {pool.submit(_test_region, base_port + j, cfg, reg_t): j for j in passed}
+            reg = {}
+            for fut in concurrent.futures.as_completed(reg_futs):
+                j = reg_futs[fut]
+                try:
+                    reg[j] = fut.result()
+                except Exception:
+                    reg[j] = None
         for j, v in lat.items():
             if v is None:
                 continue
@@ -340,7 +365,7 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
                 continue  # 延迟能通但下载测速失败（如只放行白名单域名），不算实测通过
             item = batch[j]
             results.append({"node": item["node"], "tcp_ms": item["tcp_ms"],
-                            "latency_ms": v, "speed_bps": speed})
+                            "latency_ms": v, "speed_bps": speed, "region": reg.get(j)})
     finally:
         try:
             proc.kill()
@@ -358,7 +383,8 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
 def run(nodes, cfg=None, log=_log):
     """nodes: [(node, tcp_ms), ...] 按 TCP 延迟排好序的候选。
 
-    返回 (results, skipped)：results 为 [{"node","tcp_ms","latency_ms","speed_bps"}]，
+    返回 (results, skipped)：results 为 [{"node","tcp_ms","latency_ms","speed_bps","region"}]，
+    region 是出口 IP 的国家/地区代码（如 "US"、"JP"，查不到为 None）；
     skipped 是无法转换成 sing-box 出站而跳过的节点数。
     """
     cfg = cfg or {}
