@@ -18,42 +18,42 @@
 
 ## 当前状态
 
-- 最后更新：2026-12-27T03:56:52Z
-- 输出节点：370 条（上限 500）
-- 存活率：370 / 405（91.4%）
-- 订阅源：7 个，成功 5 个
+- 最后更新：2026-12-27T03:57:45Z
+- 输出节点：461 条（上限 500）
+- 存活率：461 / 524（88.0%）
+- 订阅源：7 个，成功 7 个
 
 | 协议 | 节点数 |
 | --- | --- |
-| vmess | 39 |
-| vless | 149 |
-| trojan | 16 |
-| ss | 166 |
+| vmess | 76 |
+| vless | 171 |
+| trojan | 41 |
+| ss | 173 |
 
 ## 延迟最低的 20 个节点
 
 | # | 名称 | 协议 | 地址 | 延迟 |
 | --- | --- | --- | --- | --- |
-| 1 | 🇸🇬[www.v2nodes.com] vless-SG-1... #5 | vless | 104.18.37.154:443 | 6 ms |
-| 2 | 🇸🇬[www.v2nodes.com] vless-SG-1... #8 | vless | 162.159.153.209:443 | 6 ms |
-| 3 | 🇸🇬[www.v2nodes.com] vless-SG-1... #2 | vless | 172.64.150.17:443 | 6 ms |
-| 4 | 🇸🇬[www.v2nodes.com] vless-SG-1... #3 | vless | 172.66.0.172:443 | 6 ms |
-| 5 | 🇺🇸US_2/2.3MB/s | vless | 188.114.98.0:443 | 6 ms |
-| 6 | 🇸🇬[www.v2nodes.com] vless-SG-4... | vless | 104.21.70.21:8080 | 6 ms |
-| 7 | github.com/freefq - 美国CloudFlare公司CDN节点… | vmess | 104.21.82.183:8880 | 6 ms |
-| 8 | 🏳[www.v2nodes.com] vless- | vless | 104.18.109.147:2052 | 7 ms |
-| 9 | 🇸🇬[www.v2nodes.com] vless-SG-2... | vless | 104.26.13.31:8080 | 7 ms |
-| 10 | 🇸🇬[www.v2nodes.com] vless-SG-1... #7 | vless | www.hltv.org:443 | 13 ms |
-| 11 | 🇸🇬[www.v2nodes.com] trojan-SG-... #1 | trojan | www.wto.org:8443 | 13 ms |
-| 12 | 🇺🇸 美国 / USA #3 | vless | 152.67.255.223:443 | 19 ms |
-| 13 | 🇺🇸 美国 / USA #2 | vless | 146.235.213.231:8443 | 20 ms |
-| 14 | 🇺🇸 美国 / USA | ss | 185.116.173.18:19999 | 22 ms |
-| 15 | 🇺🇸[www.v2nodes.com] ss-US-1627... #2 | ss | 66.163.114.246:19999 | 22 ms |
-| 16 | 美国6/@ripaojiedian | vless | 137.175.6.36:443 | 24 ms |
-| 17 | 🇺🇸[www.v2nodes.com] vless-US-1... #2 | vless | 45.43.206.79:52014 | 25 ms |
-| 18 | US_speednode_0187 | vless | 108.181.14.35:443 | 30 ms |
-| 19 | github.com/freefq - 美国Fastly全球Anycast节点… | vmess | gov.uk:443 | 30 ms |
-| 20 | 🇺🇸[www.v2nodes.com] ss-US-1626... #4 | ss | 158.173.4.9:19999 | 30 ms |
+| 1 | 🇺🇸US美国丨yoyapai.com\r | trojan | 104.16.174.6:443 | 5 ms |
+| 2 | 🇫🇷FR法国丨yoyapai.com\r | trojan | 104.18.152.152:443 | 5 ms |
+| 3 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.204:443 | 5 ms |
+| 4 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.225:443 | 5 ms |
+| 5 | 🇫🇷FR法國丨yoyapai.com\r | trojan | 104.18.152.50:443 | 5 ms |
+| 6 | 🇫🇷FR法國丨yoyapai.com\r | trojan | 104.18.152.77:443 | 5 ms |
+| 7 | 🇫🇷FR法國丨yoyapai.com\r | trojan | 104.26.15.137:443 | 5 ms |
+| 8 | 🇸🇬[www.v2nodes.com] vless-SG-1... #2 | vless | 172.64.150.17:443 | 5 ms |
+| 9 | 🇸🇬[www.v2nodes.com] vless-SG-1... #3 | vless | 172.66.0.172:443 | 5 ms |
+| 10 | 🇺🇸US_2/2.3MB/s | vless | 188.114.98.0:443 | 5 ms |
+| 11 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.16.174.117:443 | 6 ms |
+| 12 | FR法国丨yoyapai.com\r | trojan | 104.16.174.36:443 | 6 ms |
+| 13 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.16.174.44:443 | 6 ms |
+| 14 | ❓未知丨yoyapai.com\r | trojan | 104.18.152.108:443 | 6 ms |
+| 15 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.133:443 | 6 ms |
+| 16 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.140:443 | 6 ms |
+| 17 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.187:443 | 6 ms |
+| 18 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.208:443 | 6 ms |
+| 19 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.219:443 | 6 ms |
+| 20 | 🇨🇦CA加拿大丨yoyapai.com\r | trojan | 104.18.152.229:443 | 6 ms |
 
 ## 配置
 
