@@ -1,185 +1,185 @@
 {
-  "updated_at": "2026-12-27T05:24:10Z",
-  "elapsed_s": 348.1,
+  "updated_at": "2026-12-27T05:37:41Z",
+  "elapsed_s": 318.1,
   "sources_total": 15,
   "sources_ok": 15,
   "failed_sources": [],
-  "raw_lines": 45401,
-  "parsed": 43749,
+  "raw_lines": 44134,
+  "parsed": 42485,
   "invalid": 282,
-  "unsupported": 1523,
-  "unique": 15752,
-  "checked": 15752,
-  "alive": 11239,
-  "speed_tested": 1600,
-  "speed_ok": 244,
+  "unsupported": 1520,
+  "unique": 15092,
+  "checked": 15092,
+  "alive": 10622,
+  "speed_tested": 2000,
+  "speed_ok": 863,
   "output": 500,
   "by_protocol": {
-    "vmess": 118,
-    "vless": 346,
-    "trojan": 36,
-    "ss": 0
+    "vmess": 289,
+    "vless": 91,
+    "trojan": 1,
+    "ss": 119
   },
   "top": [
     {
-      "protocol": "vless",
-      "name": "CF中转_122711088 t.me/rjsxrd",
-      "host": "172.67.232.109",
-      "port": 443,
-      "latency_ms": 103,
-      "speed_kbps": 0.0
+      "protocol": "vmess",
+      "name": "US 🇺🇸 | @Raydikalx | B9C130",
+      "host": "45.86.49.17",
+      "port": 1270,
+      "latency_ms": 54,
+      "speed_kbps": 165110.7
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇺🇸US_1680|2.9MB/s|A004-260618 [477cf9685cd0]",
+      "host": "45.86.49.15",
+      "port": 11371,
+      "latency_ms": 52,
+      "speed_kbps": 90335.7
     },
     {
       "protocol": "vless",
-      "name": "US 🇺🇸 | @Raydikalx | 63B375",
-      "host": "188.114.99.0",
-      "port": 443,
-      "latency_ms": 105,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "US 🇺🇸 | @Raydikalx | 27FFBE",
-      "host": "104.20.28.233",
-      "port": 443,
-      "latency_ms": 108,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_138|2.6MB/s|B007-260618 [7a03e4f545a2]",
-      "host": "154.197.64.252",
-      "port": 443,
-      "latency_ms": 110,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "CF中转_1227115682 t.me/rjsxrd",
-      "host": "172.66.170.172",
-      "port": 443,
-      "latency_ms": 110,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇱🇻 [VL] Латвия #1935 | РосТуннель t.me/rjsxrd",
-      "host": "162.159.228.255",
-      "port": 443,
-      "latency_ms": 112,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_819|1008KB/s|B004-260618 [62d8d63e52be]",
-      "host": "188.114.98.0",
-      "port": 443,
-      "latency_ms": 115,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_1359|3.0MB/s|B007-260618 [2a6d6b9c6d83]",
-      "host": "8.6.112.0",
-      "port": 443,
-      "latency_ms": 116,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_21|1.4MB/s|A004-260618 [f59d1037867e]",
-      "host": "45.135.235.255",
-      "port": 443,
-      "latency_ms": 117,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_2214|1.2MB/s|M003-260806 [333e3fac516c]",
-      "host": "104.20.28.74",
-      "port": 8080,
-      "latency_ms": 117,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_904|790KB/s|B004-260618 [1d6ba0810b35]",
-      "host": "188.114.98.0",
-      "port": 443,
-      "latency_ms": 119,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_2351|1.1MB/s|M003-260806 [ec80cae2617f]",
-      "host": "104.20.19.236",
-      "port": 443,
-      "latency_ms": 122,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "trojan",
-      "name": "🇺🇸US_906|941KB/s|B004-260618 [2779c9be02a0]",
-      "host": "104.26.5.57",
-      "port": 443,
-      "latency_ms": 123,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_290|2.3MB/s|M003-260806 [0ed7cde0295f]",
-      "host": "185.18.250.2",
-      "port": 443,
-      "latency_ms": 126,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_35|2.2MB/s|B006-260618 [6df4e248b9c2]",
-      "host": "185.18.250.2",
-      "port": 443,
-      "latency_ms": 126,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_1978|3.1MB/s|M003-260806 [a3aec5cf3ed1]",
-      "host": "162.159.130.234",
-      "port": 443,
-      "latency_ms": 127,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "🇺🇸US_1882|977KB/s|M003-260806 [cf44b632b8f1]",
-      "host": "172.64.149.192",
-      "port": 443,
-      "latency_ms": 127,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "trojan",
-      "name": "🇺🇸US_140|1.2MB/s|M003-260806 [dbff9ddd1f8c]",
-      "host": "172.67.71.122",
-      "port": 443,
-      "latency_ms": 129,
-      "speed_kbps": 0.0
-    },
-    {
-      "protocol": "vless",
-      "name": "CF中转_1227113062 t.me/rjsxrd",
-      "host": "190.93.245.187",
+      "name": "US 🇺🇸 | @Raydikalx | E8FECA",
+      "host": "146.235.213.231",
       "port": 8443,
-      "latency_ms": 130,
-      "speed_kbps": 0.0
+      "latency_ms": 49,
+      "speed_kbps": 63130.8
+    },
+    {
+      "protocol": "ss",
+      "name": "🇺🇸US_2|1.0MB/s",
+      "host": "185.116.173.18",
+      "port": 19999,
+      "latency_ms": 54,
+      "speed_kbps": 74956.8
+    },
+    {
+      "protocol": "ss",
+      "name": "🇺🇸[www.v2nodes.com] ss-US-1626... #3",
+      "host": "158.173.4.9",
+      "port": 19999,
+      "latency_ms": 55,
+      "speed_kbps": 76255.7
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇺🇸US_736|3.0MB/s|A004-260618 [84d4972b20c2]",
+      "host": "45.86.49.17",
+      "port": 1270,
+      "latency_ms": 57,
+      "speed_kbps": 117296.7
+    },
+    {
+      "protocol": "vmess",
+      "name": "US 🇺🇸 | @Raydikalx | 6DD040",
+      "host": "167.88.61.119",
+      "port": 1270,
+      "latency_ms": 54,
+      "speed_kbps": 67580.5
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | 3B5C9D",
+      "host": "45.86.49.9",
+      "port": 19999,
+      "latency_ms": 53,
+      "speed_kbps": 52772.6
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇺🇸US_220|2.2MB/s|A004-260618 [ac94830bf980]",
+      "host": "169.197.142.68",
+      "port": 1270,
+      "latency_ms": 55,
+      "speed_kbps": 54468.7
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | 933A5F",
+      "host": "169.197.142.21",
+      "port": 19999,
+      "latency_ms": 44,
+      "speed_kbps": 41166.5
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇬🇧 英国 | GBR 3",
+      "host": "176.126.192.15",
+      "port": 11371,
+      "latency_ms": 58,
+      "speed_kbps": 61411.5
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | 8EBCE8",
+      "host": "172.252.128.45",
+      "port": 19999,
+      "latency_ms": 58,
+      "speed_kbps": 49828.7
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | CEB60E",
+      "host": "158.173.4.209",
+      "port": 19999,
+      "latency_ms": 47,
+      "speed_kbps": 39436.0
+    },
+    {
+      "protocol": "vmess",
+      "name": "US 🇺🇸 | @Raydikalx | A92B42",
+      "host": "158.173.4.8",
+      "port": 1270,
+      "latency_ms": 59,
+      "speed_kbps": 49734.3
+    },
+    {
+      "protocol": "vmess",
+      "name": "@fastkanfig",
+      "host": "185.122.130.24",
+      "port": 11371,
+      "latency_ms": 61,
+      "speed_kbps": 48904.2
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | 76D7E8",
+      "host": "172.252.128.36",
+      "port": 19999,
+      "latency_ms": 64,
+      "speed_kbps": 54989.6
     },
     {
       "protocol": "vless",
-      "name": "🇺🇸US_17|2.8MB/s|M003-260806 [179900f0ceb6]",
-      "host": "46.202.30.193",
-      "port": 443,
-      "latency_ms": 130,
-      "speed_kbps": 0.0
+      "name": "🇺🇸 美国 | USA #2",
+      "host": "146.235.213.231",
+      "port": 8443,
+      "latency_ms": 69,
+      "speed_kbps": 124192.0
+    },
+    {
+      "protocol": "vmess",
+      "name": "US 🇺🇸 | @Raydikalx | 0F74B9",
+      "host": "172.252.128.42",
+      "port": 11371,
+      "latency_ms": 57,
+      "speed_kbps": 40418.9
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | D37729",
+      "host": "167.88.61.119",
+      "port": 19999,
+      "latency_ms": 35,
+      "speed_kbps": 33560.9
+    },
+    {
+      "protocol": "ss",
+      "name": "US 🇺🇸 | @Raydikalx | E3DFE2",
+      "host": "45.43.192.18",
+      "port": 19999,
+      "latency_ms": 67,
+      "speed_kbps": 61827.5
     }
   ]
 }
