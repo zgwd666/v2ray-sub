@@ -22,19 +22,16 @@ def _clean(text, limit=40):
 
 
 def format_speed(speed_bps):
-    """把字节/秒格式化成客户端名称里的速度文字：161.2MB/s 或 850KB/s。"""
+    """把字节/秒格式化成客户端名称里的速度文字，统一用 MB/s 并保留两位小数。"""
     if speed_bps is None:
         return None
-    kbps = speed_bps / 1024.0
-    if kbps >= 1024:
-        return "{:.1f}MB/s".format(kbps / 1024.0)
-    return "{:.0f}KB/s".format(kbps)
+    return "{:.2f}MB/s".format(speed_bps / (1024.0 * 1024.0))
 
 
 def decorate_raw(node, latency_ms=None, speed_bps=None):
     """把“延迟 + 下载速度”写进节点的显示名，客户端列表里一眼能看到。
 
-    名称格式：<原名> | 54ms 161.2MB/s；只过了 TCP 初筛、没实测的标 <原名> | 54ms 未测速。
+    名称格式：<原名> | 54ms 161.24MB/s；只过了 TCP 初筛、没实测的标 <原名> | 54ms 未测速。
     vmess 改 JSON 里的 ps 字段后重新 base64；vless/trojan/ss 改写 # 后面的备注。
     """
     orig = " ".join(str(node.get("name") or "").replace("#", " ").split())
@@ -112,7 +109,7 @@ def render_readme(stats, settings):
     out.append("")
     out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟与下载速度综合排序，越靠前越好）：")
     out.append("")
-    out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 54ms 161.2MB/s\"（延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度）；只过了 TCP 初筛、未实测的节点标 \"未测速\"。")
+    out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 54ms 161.24MB/s\"（延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度，统一用 MB/s 保留两位小数）；只过了 TCP 初筛、未实测的节点标 \"未测速\"。")
     out.append("")
     out.append("| 文件 | 内容 | 链接 |")
     out.append("| --- | --- | --- |")
@@ -149,12 +146,7 @@ def render_readme(stats, settings):
             latency = item.get("latency_ms")
             lat = "{} ms".format(latency) if latency is not None else "-"
             kbps = item.get("speed_kbps")
-            if kbps is None:
-                spd = "-"
-            elif kbps >= 1024:
-                spd = "{:.1f} MB/s".format(kbps / 1024.0)
-            else:
-                spd = "{:.0f} KB/s".format(kbps)
+            spd = "-" if kbps is None else "{:.2f} MB/s".format(kbps / 1024.0)
             out.append("| {} | {} | {} | {}:{} | {} | {} |".format(
                 i, _clean(item.get("name")), item.get("protocol", ""),
                 item.get("host", ""), item.get("port", ""), lat, spd))
