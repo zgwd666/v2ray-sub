@@ -335,9 +335,12 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
         for j, v in lat.items():
             if v is None:
                 continue
+            speed = spd.get(j)
+            if speed is None:
+                continue  # 延迟能通但下载测速失败（如只放行白名单域名），不算实测通过
             item = batch[j]
             results.append({"node": item["node"], "tcp_ms": item["tcp_ms"],
-                            "latency_ms": v, "speed_bps": spd.get(j) or 0})
+                            "latency_ms": v, "speed_bps": speed})
     finally:
         try:
             proc.kill()

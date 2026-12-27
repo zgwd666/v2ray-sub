@@ -80,7 +80,7 @@ def render_readme(stats, settings):
     speed_ok = stats.get("speed_ok", 0)
     speed_tested = stats.get("speed_tested", 0)
     if speed_tested:
-        out.append("- 真实测速：TCP 延迟最低的 {} 个节点经 sing-box 实测，通过 {} 个".format(speed_tested, speed_ok))
+        out.append("- 真实测速：选取 {} 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 {} 个".format(speed_tested, speed_ok))
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     out.append("")

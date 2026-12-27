@@ -1,5 +1,6 @@
 """聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → sing-box 真实测速 → 综合排序截断 → 输出。"""
 import concurrent.futures
+import ipaddress
 import json
 import os
 import sys
@@ -45,6 +46,38 @@ def collect(settings):
         for res in pool.map(one, sources):
             results.append(res)
     return results
+
+
+# Cloudflare 任播 IPv4 段（https://www.cloudflare.com/ips-v4/）
+_CF_NETS = [ipaddress.ip_network(n) for n in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+)]
+
+
+def is_cf_host(host):
+    """节点主机是否是 Cloudflare 任播 IP（这类节点 TCP 握手极快，但很多只放行白名单域名）。"""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.version == 4 and any(ip in net for net in _CF_NETS)
+
+
+def pick_pool(alive, size, cf_quota):
+    """从 TCP 存活节点里挑真实测速候选：排除 Cloudflare 中转节点，只给它们留少量名额。"""
+    cf_nodes = []
+    other = []
+    for pair in alive:
+        if is_cf_host(pair[0]["host"]):
+            cf_nodes.append(pair)
+        else:
+            other.append(pair)
+    other_pool = other[: max(0, size - cf_quota)]
+    cf_pool = cf_nodes[: min(cf_quota, max(0, size - len(other_pool)))]
+    return other_pool + cf_pool
 
 
 def rank_real(items):
@@ -138,7 +171,7 @@ def run():
     speed_skipped = 0
     real = []
     if speed_cfg.get("enabled", True) and alive:
-        pool = alive[: int(speed_cfg.get("prefilter", 1500))]
+        pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)))
         speed_tested = len(pool)
         try:
             real, speed_skipped = speedtest.run(pool, speed_cfg)
