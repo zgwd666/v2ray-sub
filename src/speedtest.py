@@ -221,11 +221,18 @@ def _wait_ports(ports, proc, deadline):
             return False
         still = []
         for port in pending:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(0.15)
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.15):
-                    pass
+                # 直连回环 IP，不走 getaddrinfo（大量并发解析后系统解析器可能被卡住）
+                sock.connect(("127.0.0.1", port))
             except OSError:
                 still.append(port)
+            finally:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
         pending = still
         if pending:
             if time.monotonic() > deadline:

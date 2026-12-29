@@ -13,10 +13,12 @@ import concurrent.futures
 import ipaddress
 import json
 import os
+import random
+import shutil
 import socket
+import struct
 import subprocess
 import sys
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -39,19 +41,67 @@ def load_json(path):
         return json.load(fh)
 
 
-def _http(url, timeout):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+def _find_gh():
+    cand = os.environ.get("GH_BIN") or ""
+    if cand and os.path.exists(cand):
+        return cand
+    found = shutil.which("gh")
+    if found:
+        return found
+    home = os.path.expanduser("~")
+    for p in (os.path.join(home, ".local", "bin", "gh", "gh.exe"),
+              os.path.join(home, "AppData", "Local", "bin", "gh.exe")):
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+_GH_TOKEN = [None]
+
+
+def _gh_token():
+    """匿名访问 api.github.com 只有 60 次/小时（每轮要 15 次，被限速就抓不到源）。
+    本机装了已登录的 gh 时借它的 token（5000 次/小时）；拿不到就继续匿名。"""
+    if _GH_TOKEN[0] is not None:
+        return _GH_TOKEN[0]
+    token = ""
+    gh = _find_gh()
+    if gh:
+        try:
+            p = subprocess.run([gh, "auth", "token"], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=20)
+            if p.returncode == 0:
+                token = p.stdout.decode("utf-8", "replace").strip()
+        except Exception:
+            token = ""
+    _GH_TOKEN[0] = token
+    return token
+
+
+def _http(url, timeout, headers=None):
+    h = {"User-Agent": "Mozilla/5.0"}
+    if headers:
+        h.update(headers)
+    req = urllib.request.Request(url, headers=h)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
 
 
+def _api_get(url, timeout=25):
+    headers = {"Accept": "application/vnd.github+json"}
+    token = _gh_token()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    return _http(url, timeout, headers).decode("utf-8")
+
+
 def _api_contents(repo, path, ref):
-    """raw.githubusercontent 被墙时的备选：走 api.github.com 的 contents 接口。"""
-    meta = json.loads(_http("https://api.github.com/repos/%s/contents/%s?ref=%s" % (
-        repo, urllib.parse.quote(path), ref), 25).decode("utf-8"))
+    """raw.githubusercontent 不通时的备选：走 api.github.com 的 contents 接口。"""
+    meta = json.loads(_api_get("https://api.github.com/repos/%s/contents/%s?ref=%s" % (
+        repo, urllib.parse.quote(path), ref)))
     if meta.get("encoding") == "base64" and meta.get("content"):
         return base64.b64decode(meta["content"])
-    blob = json.loads(_http("https://api.github.com/repos/%s/git/blobs/%s" % (repo, meta["sha"]), 25).decode("utf-8"))
+    blob = json.loads(_api_get("https://api.github.com/repos/%s/git/blobs/%s" % (repo, meta["sha"])))
     return base64.b64decode(blob["content"])
 
 
@@ -94,34 +144,105 @@ def _is_ip(host):
         return False
 
 
-def resolve_hosts(hosts, timeout):
-    """并发解析域名（daemon 线程，最多等 timeout 秒），返回 {host: ip}；超时的直接放弃。"""
+DNS_SERVERS = ("223.5.5.5", "119.29.29.29", "114.114.114.114", "8.8.8.8")
+
+
+def _dns_packet(name, qid):
+    header = struct.pack("!HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+    qname = b"".join(bytes([len(p)]) + p.encode("ascii") for p in name.rstrip(".").split(".")) + b"\x00"
+    return header + qname + struct.pack("!HH", 1, 1)
+
+
+def _dns_skip_name(data, off):
+    while True:
+        length = data[off]
+        if length == 0:
+            return off + 1
+        if length & 0xC0 == 0xC0:
+            return off + 2
+        off += 1 + length
+
+
+def _dns_query_a(server, name, timeout):
+    """直接发 UDP DNS 查询拿 A 记录。
+
+    不用系统 getaddrinfo：Windows 上大量并发域名解析会把 getaddrinfo 卡住几十秒甚至更久
+    （实测 1384 个并发解析时，连 IP 字面量的 getaddrinfo 都要排队 60 秒以上），
+    而 socket.connect 只传数字 IP 时是确定性的、可设超时的。
+    """
+    qid = random.randint(1, 65535)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(timeout)
+    try:
+        sock.sendto(_dns_packet(name, qid), (server, 53))
+        data, _ = sock.recvfrom(2048)
+    finally:
+        sock.close()
+    if len(data) < 12:
+        return []
+    rid, _flags, qd, an, _ns, _ar = struct.unpack("!HHHHHH", data[:12])
+    if rid != qid:
+        return []
+    off = 12
+    for _ in range(qd):
+        off = _dns_skip_name(data, off) + 4
+    ips = []
+    for _ in range(an):
+        off = _dns_skip_name(data, off)
+        rtype, _rclass, _ttl, rdlen = struct.unpack("!HHIH", data[off:off + 10])
+        off += 10
+        if rtype == 1 and rdlen == 4:
+            ips.append(socket.inet_ntoa(data[off:off + 4]))
+        off += rdlen
+    return ips
+
+
+def resolve_hosts(hosts, timeout, concurrency=64):
+    """并发解析域名（自建 UDP DNS 查询，不走系统解析器），返回 {host: ip}。"""
+    if not hosts:
+        return {}
     resolved = {}
-    lock = threading.Lock()
+    servers = DNS_SERVERS
 
     def work(host):
         try:
-            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-            ips = [x[4][0] for x in infos if ":" not in x[4][0]]
-            if ips:
-                with lock:
-                    resolved.setdefault(host, ips[0])
+            name = host.encode("idna").decode("ascii")
         except Exception:
-            pass
+            return
+        deadline = time.monotonic() + timeout
+        for server in servers:
+            left = deadline - time.monotonic()
+            if left <= 0.2:
+                return
+            try:
+                ips = _dns_query_a(server, name, min(1.2, left))
+            except Exception:
+                continue
+            if ips:
+                resolved[host] = ips[0]
+                return
 
-    threads = []
-    for host in hosts:
-        th = threading.Thread(target=work, args=(host,), daemon=True)
-        th.start()
-        threads.append(th)
-    deadline = time.monotonic() + timeout
-    for th in threads:
-        left = deadline - time.monotonic()
-        if left <= 0:
-            break
-        th.join(left)
-    with lock:
-        return dict(resolved)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
+        list(pool.map(work, hosts))
+    return resolved
+
+
+def _tcp_connect(ip, port, timeout):
+    """直连 IP 的 TCP 握手（不经过 getaddrinfo），成功返回延迟 ms，失败返回 None。"""
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    start = time.monotonic()
+    try:
+        sock.connect((ip, port))
+        return int((time.monotonic() - start) * 1000)
+    except OSError:
+        return None
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
 
 
 def tcp_alive(targets, timeout, concurrency):
@@ -130,16 +251,9 @@ def tcp_alive(targets, timeout, concurrency):
 
     def one(pair):
         node, ip = pair
-        t0 = time.monotonic()
-        try:
-            conn = socket.create_connection((ip, node["port"]), timeout=timeout)
-        except OSError:
+        ms = _tcp_connect(ip, node["port"], timeout)
+        if ms is None:
             return None
-        ms = int((time.monotonic() - t0) * 1000)
-        try:
-            conn.close()
-        except OSError:
-            pass
         return node, ms
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
@@ -165,13 +279,22 @@ def publish(label):
     if rc != 0:
         print("[git] commit 失败: " + out[-200:])
         return
-    rc, out = git("pull", "--rebase", "origin", "main")
-    if rc != 0:
-        print("[git] pull --rebase 失败: " + out[-200:])
+    rc, out = 1, ""
+    for attempt in range(3):
+        rc, out = git("pull", "--rebase", "--autostash", "origin", "main")
+        if rc == 0:
+            break
+        print("[git] pull --rebase 失败(第 {} 次): {}".format(attempt + 1, out[-160:]))
         git("rebase", "--abort")
-    rc, out = git("push")
+        time.sleep(10)
+    for attempt in range(3):
+        rc, out = git("push")
+        if rc == 0:
+            break
+        print("[git] push 失败(第 {} 次): {}".format(attempt + 1, out[-160:]))
+        time.sleep(10)
     if rc != 0:
-        print("[git] push 失败（文件已写入 dist/local/）: " + out[-200:])
+        print("[git] push 失败（文件已写入 dist/local/，下次运行会再提交）")
     else:
         print("[git] 已推送 " + (out.splitlines()[-1] if out else ""))
 
@@ -184,9 +307,10 @@ def run():
     local_cfg = settings.get("local", {})
     if local_cfg.get("singbox"):
         speed_cfg["singbox"] = local_cfg["singbox"]
+    if local_cfg.get("gh") and not os.environ.get("GH_BIN"):
+        os.environ["GH_BIN"] = local_cfg["gh"]
     max_output = int(settings.get("max_output", 500))
     out_dir = os.path.join(ROOT, "dist", "local")
-    all_path = os.path.join(out_dir, "all.txt")
 
     # 1. 抓取 + 解码
     fetched = collect(settings)
@@ -218,6 +342,7 @@ def run():
             parsed.append(node)
             got += 1
         print("[fetch] ok   {} ({}) -> {} lines, {} parsed".format(src.get("name", "?"), mode, len(lines), got))
+    sys.stdout.flush()
 
     # 3. 静态校验 + 去重
     unique = []
@@ -232,17 +357,21 @@ def run():
         seen.add(key)
         unique.append(node)
 
-    # 4. 本机 TCP 初筛：IP 直连，域名先限时解析
+    # 4. 本机 TCP 初筛：IP 直连，域名用自建 UDP DNS 限时解析
     dom_hosts = sorted(set(n["host"] for n in unique if not _is_ip(n["host"])))
-    resolved = resolve_hosts(dom_hosts, float(local_cfg.get("dns_timeout", 4)))
+    t_dns = time.monotonic()
+    resolved = resolve_hosts(dom_hosts, float(local_cfg.get("dns_timeout", 4)),
+                             int(local_cfg.get("dns_concurrency", 64)))
+    print("[dns] resolved {}/{} domains in {:.1f}s".format(
+        len(resolved), len(dom_hosts), time.monotonic() - t_dns))
     targets = []
     for n in unique:
         if _is_ip(n["host"]):
             targets.append((n, n["host"]))
         elif n["host"] in resolved:
             targets.append((n, resolved[n["host"]]))
-    print("[tcp] unique={} targets={} (domain resolved {}/{})".format(
-        len(unique), len(targets), len(resolved), len(dom_hosts)))
+    print("[tcp] unique={} targets={}".format(len(unique), len(targets)))
+    sys.stdout.flush()
     t_tcp = time.monotonic()
     alive = tcp_alive(
         targets,
@@ -251,6 +380,7 @@ def run():
     )
     alive.sort(key=lambda item: (item[1], item[0]["port"], item[0]["host"]))
     print("[tcp] alive={} in {:.1f}s".format(len(alive), time.monotonic() - t_tcp))
+    sys.stdout.flush()
 
     # 5. 本机 sing-box 实测
     real = []
@@ -265,6 +395,7 @@ def run():
             real, skipped = [], 0
         real = rank_real(real)
         print("[speed] prefilter={} ok={} unsupported={}".format(speed_tested, len(real), skipped))
+        sys.stdout.flush()
 
     # 6. 选出最终输出
     final = []
@@ -282,11 +413,11 @@ def run():
             continue
         final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False})
 
-    # 7. 质量闸门
+    # 7. 质量闸门：结果太少就不发布，保留上一次的 dist/local
     min_alive = int(settings.get("min_alive", 30))
-    if len(final) < min_alive and os.path.exists(all_path):
-        print("[gate] alive={} < min_alive={}, keep previous dist/local untouched".format(len(final), min_alive))
-        return 0
+    if len(final) < min_alive:
+        print("[gate] output={} < min_alive={}, skip publishing".format(len(final), min_alive))
+        return 1
 
     now_label = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     proto_counts = Counter(item["node"]["protocol"] for item in final)

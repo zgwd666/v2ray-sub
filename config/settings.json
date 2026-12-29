@@ -32,9 +32,11 @@
   },
   "local": {
     "singbox": "D:\\system\\Downloads\\Compressed\\v2rayN-With-Core\\bin\\sing_box\\sing-box.exe",
+    "gh": "C:/Users/chenzhi/.local/bin/gh/gh.exe",
     "prefilter": 1000,
     "cf_quota": 100,
     "tcp_concurrency": 300,
-    "dns_timeout": 4
+    "dns_timeout": 4,
+    "dns_concurrency": 64
   }
 }
