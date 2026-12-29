@@ -188,6 +188,7 @@ def render_readme(stats, settings):
     for proto in PROTOCOL_ORDER:
         if by.get(proto, 0) > 0:
             out.append("| {0}.txt | {1} | [{0}.txt]({2}{0}.txt) |".format(proto, labels[proto], base))
+    out.append("| [local/all.txt]({0}local/all.txt) | 本机网络实测版：由本机运行 `src/local_update.py` 生成，节点在本机网络里实测可连、按本机延迟与速度排序（其余文件在云端测速，国内网络可能连不上） | [{0}local/all.txt]({0}local/all.txt) |".format(base))
     out.append("")
     out.append("## 当前状态")
     out.append("")

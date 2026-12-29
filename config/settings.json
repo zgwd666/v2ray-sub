@@ -29,5 +29,12 @@
     "min_speed_bytes": 100000,
     "region_url": "https://www.cloudflare.com/cdn-cgi/trace",
     "region_timeout": 5
+  },
+  "local": {
+    "singbox": "D:\\system\\Downloads\\Compressed\\v2rayN-With-Core\\bin\\sing_box\\sing-box.exe",
+    "prefilter": 1000,
+    "cf_quota": 100,
+    "tcp_concurrency": 300,
+    "dns_timeout": 4
   }
 }
