@@ -1,0 +1,206 @@
+{
+  "mode": "local",
+  "updated_at": "2026-12-29T23:18:58Z",
+  "elapsed_s": 413.7,
+  "sources_total": 15,
+  "sources_ok": 15,
+  "failed_sources": [],
+  "raw_lines": 36462,
+  "parsed": 35077,
+  "invalid": 329,
+  "unsupported": 1203,
+  "unique": 14742,
+  "checked": 14340,
+  "alive": 1110,
+  "speed_tested": 897,
+  "speed_ok": 26,
+  "output": 500,
+  "by_protocol": {
+    "vmess": 72,
+    "vless": 374,
+    "trojan": 47,
+    "ss": 7
+  },
+  "top": [
+    {
+      "protocol": "vmess",
+      "name": "DE 🇩🇪 | @Raydikalx | EFCFDE",
+      "host": "188.40.20.154",
+      "port": 443,
+      "latency_ms": 717,
+      "speed_kbps": 3144.4,
+      "region": "DE"
+    },
+    {
+      "protocol": "ss",
+      "name": "🇩🇪 德国 | DEU #12",
+      "host": "8.209.96.89",
+      "port": 443,
+      "latency_ms": 694,
+      "speed_kbps": 2698.1,
+      "region": "DE"
+    },
+    {
+      "protocol": "ss",
+      "name": "DE 🇩🇪 | @Raydikalx | D97E65",
+      "host": "47.87.178.216",
+      "port": 443,
+      "latency_ms": 777,
+      "speed_kbps": 2785.3,
+      "region": "DE"
+    },
+    {
+      "protocol": "vless",
+      "name": "美国|@ripaojiedian",
+      "host": "172.235.51.71",
+      "port": 443,
+      "latency_ms": 1052,
+      "speed_kbps": 3004.4,
+      "region": "US"
+    },
+    {
+      "protocol": "ss",
+      "name": "🇩🇪DE_9|1.2MB/s",
+      "host": "8.211.49.41",
+      "port": 443,
+      "latency_ms": 802,
+      "speed_kbps": 2401.3,
+      "region": "DE"
+    },
+    {
+      "protocol": "vless",
+      "name": "美国2|@ripaojiedian",
+      "host": "172.235.50.209",
+      "port": 443,
+      "latency_ms": 1053,
+      "speed_kbps": 2446.3,
+      "region": "US"
+    },
+    {
+      "protocol": "vless",
+      "name": "SE 🇸🇪 | @Raydikalx | 01368D",
+      "host": "143.246.195.157",
+      "port": 8448,
+      "latency_ms": 1199,
+      "speed_kbps": 2262.1,
+      "region": "SE"
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇮🇹 意大利 | ITA 8",
+      "host": "185.164.175.80",
+      "port": 1270,
+      "latency_ms": 1258,
+      "speed_kbps": 2412.7,
+      "region": "IT"
+    },
+    {
+      "protocol": "vmess",
+      "name": "IT 🇮🇹 | @Raydikalx | BE94AB",
+      "host": "185.164.175.80",
+      "port": 1270,
+      "latency_ms": 1238,
+      "speed_kbps": 2018.7,
+      "region": "IT"
+    },
+    {
+      "protocol": "vless",
+      "name": "NL 🇳🇱 | @Raydikalx | F3C02F",
+      "host": "48.102.246.83",
+      "port": 443,
+      "latency_ms": 1149,
+      "speed_kbps": 1498.6,
+      "region": "DE"
+    },
+    {
+      "protocol": "vless",
+      "name": "美国3|@ripaojiedian",
+      "host": "172.233.137.94",
+      "port": 443,
+      "latency_ms": 1101,
+      "speed_kbps": 651.2,
+      "region": "US"
+    },
+    {
+      "protocol": "vmess",
+      "name": "🇮🇹 意大利 | ITA #8",
+      "host": "185.164.175.80",
+      "port": 1270,
+      "latency_ms": 1256,
+      "speed_kbps": 1530.1,
+      "region": "IT"
+    },
+    {
+      "protocol": "vless",
+      "name": "US 🇺🇸 | @Raydikalx | EC205E",
+      "host": "48.102.40.143",
+      "port": 39233,
+      "latency_ms": 974,
+      "speed_kbps": 40.6,
+      "region": "NL"
+    },
+    {
+      "protocol": "vless",
+      "name": "US 🇺🇸 | @Raydikalx | 52A42E",
+      "host": "48.102.40.143",
+      "port": 13496,
+      "latency_ms": 1177,
+      "speed_kbps": 164.2,
+      "region": "NL"
+    },
+    {
+      "protocol": "vless",
+      "name": "RU 🇷🇺 | @Raydikalx | BEFBD2",
+      "host": "72.56.247.88",
+      "port": 459,
+      "latency_ms": 1524,
+      "speed_kbps": 1528.8,
+      "region": "NL"
+    },
+    {
+      "protocol": "vless",
+      "name": "RU 🇷🇺 | @Raydikalx | 89EA12",
+      "host": "91.220.109.3",
+      "port": 453,
+      "latency_ms": 1825,
+      "speed_kbps": 1883.4,
+      "region": "US"
+    },
+    {
+      "protocol": "vless",
+      "name": "Telegram 👉🏼 @planB_net  • 06",
+      "host": "de2.lalibobi.online",
+      "port": 443,
+      "latency_ms": 1430,
+      "speed_kbps": 60.8,
+      "region": "DE"
+    },
+    {
+      "protocol": "vless",
+      "name": "PL 🇵🇱 | @Raydikalx | 5DA611",
+      "host": "217.12.207.246",
+      "port": 443,
+      "latency_ms": 2088,
+      "speed_kbps": 1355.1,
+      "region": "US"
+    },
+    {
+      "protocol": "vless",
+      "name": "RO 🇷🇴 | @Raydikalx | A05761",
+      "host": "81.180.93.162",
+      "port": 858,
+      "latency_ms": 1688,
+      "speed_kbps": 388.2,
+      "region": "RO"
+    },
+    {
+      "protocol": "vless",
+      "name": "Tel@MARAMBASHI 🇺🇦",
+      "host": "de2.lalibobi.online",
+      "port": 443,
+      "latency_ms": 1595,
+      "speed_kbps": 40.6,
+      "region": "DE"
+    }
+  ]
+}
