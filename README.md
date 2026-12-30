@@ -6,7 +6,7 @@
 
 ## 订阅地址
 
-把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟与下载速度综合排序，越靠前越好）：
+把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：按来源分层、端口档、国内可用性特征综合排序，越靠前越好）：
 
 每个节点名称末尾都带实测标签，例如 "原名 | 🇺🇸 美国 75ms 39.53MB/s"（地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区，延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度，统一用 MB/s 保留两位小数）；只过了 TCP 初筛、未实测的节点标 "未测速"。
 
@@ -20,44 +20,44 @@
 
 ## 当前状态
 
-- 最后更新：2026-12-30T03:53:28Z
-- 输出节点：750 条（上限 750）
-- 存活率：11281 / 15678（72.0%）
-- 真实测速：选取 5000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 2104 个
+- 最后更新：2026-12-30T05:01:22Z
+- 输出节点：200 条（上限 200）
+- 存活率：11563 / 15983（72.3%）
+- 真实测速：选取 5000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 2047 个
 - 订阅源：15 个，成功 15 个
-- 排序优先级：云端实测通过（非 Cloudflare 在前；端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度）> 非 Cloudflare 且 TCP 可达（按同套打分）> Cloudflare 入口补位；末档端口（1270、52014、>=10000）不用于补齐；Cloudflare 入口最多 150 条（本次 22 条，实测统计见 src/china.py）
+- 排序优先级（只从云端实测通过的节点里选，数量上限 200 条）：非 Cloudflare 在前；来源分层 t.me/ 与 @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 不收录；再按端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度。末档端口（1270、52014、>=10000）与 TCP 可达节点都不用于补齐；Cloudflare 入口最多 150 条（本次 0 条，实测统计见 src/china.py 与 src/main.py 的 source_tier）。
 
 | 协议 | 节点数 |
 | --- | --- |
-| vmess | 33 |
-| vless | 702 |
-| trojan | 2 |
-| ss | 13 |
+| vmess | 1 |
+| vless | 197 |
+| trojan | 1 |
+| ss | 1 |
 
 ## 延迟低、速度快的 20 个节点
 
 | # | 名称 | 地区 | 协议 | 地址 | 延迟 | 下载速度 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | CH 🇨🇭 / @Raydikalx / 4B9B00 | 🇨🇭 瑞士 | vless | ch3.skskks.top:8443 | 502 ms | 6.73 MB/s |
-| 2 | KR 🇰🇷 / @Raydikalx / 3A670A | 🇩🇪 德国 | vless | 4dc0acg.de3.brisbyne.shop:443 | 604 ms | 9.11 MB/s |
-| 3 | 🌀 CYBERPORTAL / CIDR White All RU / 🇫🇮 … | 🇫🇮 芬兰 | vless | ss.u1.1tut1.click:443 | 702 ms | 6.93 MB/s |
-| 4 | 🇳🇴 Norway / 🌐 / [*CIDR] t.me/rjsxrd | 🇳🇴 挪威 | vless | ns.u1.1tut1.click:443 | 978 ms | 6.23 MB/s |
-| 5 | RU 🇷🇺 / @Raydikalx / 86C90A | 🇺🇸 美国 | vless | us.u1.1tut1.click:443 | 1410 ms | 5.67 MB/s |
-| 6 | KR 🇰🇷 / @Raydikalx / 6C2464 | 🇵🇱 波兰 | vless | dc56f0g.pl6.hopnode.icu:443 | 699 ms | 0.80 MB/s |
-| 7 | IL 🇮🇱 / @Raydikalx / 5BA849 | 🇪🇸 西班牙 | vless | ec5a2bg.es2.hopnode.icu:443 | 1926 ms | 3.24 MB/s |
-| 8 | IL 🇮🇱 / @Raydikalx / 802740 | 🇪🇸 西班牙 | vless | ec5a2bg.es2.hopnode.icu:443 | 1919 ms | 3.13 MB/s |
-| 9 | 🇵🇱 Poland / 🌐 / [*CIDR] t.me/rjsxrd | 🇵🇱 波兰 | vless | pl.u1.1tut1.click:443 | 1155 ms | 0.30 MB/s |
-| 10 | IL 🇮🇱 / @Raydikalx / D3FD69 | 🇳🇱 荷兰 | vless | 15b171g.nl7.h1clayd.click:443 | 1669 ms | 0.37 MB/s |
-| 11 | 🇺🇿 [VL] Узбекистан #5235 / РосТуннель t… | 未知地区 | vless | 3ac64dg.msk5.hopnode.icu:443 | 967 ms | 0.06 MB/s |
-| 12 | KR 🇰🇷 / @Raydikalx / FC45DD | 🇵🇱 波兰 | vless | bcfac2g.pl4.fernpath.top:443 | 1013 ms | 0.02 MB/s |
-| 13 | IL 🇮🇱 / @Raydikalx / F59C9F | 未知地区 | vless | 717252g.nl8.h1clayd.click:443 | 5634 ms | 0.21 MB/s |
-| 14 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | de4.seliora.ru:8443 | 428 ms | 8.25 MB/s |
-| 15 | US 🇺🇸 / @Raydikalx / 177435 | 🇺🇸 美国 | vless | aws26-31bb.ir-learn.com:443 | 180 ms | 23.25 MB/s |
-| 16 | US 🇺🇸 / @Raydikalx / 477FD8 | 🇺🇸 美国 | vless | aws25-1c33.ir-learn.com:443 | 210 ms | 22.33 MB/s |
-| 17 | CA 🇨🇦 / @Raydikalx / 371439 | 🇨🇦 加拿大 | vless | aws21-d83b.ir-learn.com:443 | 193 ms | 20.36 MB/s |
-| 18 | 🌀 CYBERPORTAL / White Keys #908 t.me/rj… | 🇨🇦 加拿大 | vless | aws21-d83b.ir-learn.com:443 | 196 ms | 19.69 MB/s |
-| 19 | US 🇺🇸 / @Raydikalx / A929BE | 🇺🇸 美国 | vless | aws27-a0b2.ir-learn.com:443 | 393 ms | 10.27 MB/s |
-| 20 | IE 🇮🇪 / @Raydikalx / 6BB74A | 🇮🇪 爱尔兰 | vless | aws23-5f99.ir-learn.com:443 | 442 ms | 8.12 MB/s |
+| 1 | 🌀 CYBERPORTAL / CIDR White All RU / 🇫🇮 … | 🇫🇮 芬兰 | vless | ss.u1.1tut1.click:443 | 721 ms | 7.27 MB/s |
+| 2 | 🇳🇴 Norway / 🌐 / [*CIDR] t.me/rjsxrd | 🇳🇴 挪威 | vless | ns.u1.1tut1.click:443 | 957 ms | 6.69 MB/s |
+| 3 | 🇵🇱 Poland / 🌐 / [*CIDR] t.me/rjsxrd | 🇵🇱 波兰 | vless | pl.u1.1tut1.click:443 | 998 ms | 2.56 MB/s |
+| 4 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | de4.seliora.ru:8443 | 515 ms | 8.91 MB/s |
+| 5 | 🌀 CYBERPORTAL / White Keys #908 t.me/rj… | 🇨🇦 加拿大 | vless | aws21-d83b.ir-learn.com:443 | 186 ms | 21.87 MB/s |
+| 6 | Бесплатный VPN tg:VLESSFORU 🇫🇮 t.me/rjs… | 🇫🇮 芬兰 | vless | fl7919.cdn-video.pro:443 | 795 ms | 6.15 MB/s |
+| 7 | Бесплатный VPN tg:VLESSFORU 🇺🇸 t.me/rjs… | 🇺🇸 美国 | vless | amberglen.hobbybroken.com:443 | 195 ms | 22.63 MB/s |
+| 8 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | reedstone.hobbybroken.com:443 | 407 ms | 7.78 MB/s |
+| 9 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇳🇱 荷兰 | vless | mapleloom.hobbybroken.com:443 | 428 ms | 7.89 MB/s |
+| 10 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | ge1.jokervpn.space:443 | 550 ms | 8.44 MB/s |
+| 11 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇩🇪 德国 | vless | 723670t.de25.rushfield.top:443 | 597 ms | 8.16 MB/s |
+| 12 | Бесплатный VPN tg:VLESSFORU 🇪🇸 t.me/rjs… | 🇪🇸 西班牙 | vless | escdn-a1.msemse.ru:443 | 854 ms | 8.18 MB/s |
+| 13 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇵🇱 波兰 | vless | 4d6052t.pl9.pellwick.top:443 | 660 ms | 5.39 MB/s |
+| 14 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇪🇸 西班牙 | vless | 582c4bt.es2.marrowby.pics:443 | 968 ms | 4.70 MB/s |
+| 15 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | clayfield.hobbybroken.com:443 | 721 ms | 0.04 MB/s |
+| 16 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | snaked.puffixhosting.com:443 | 882 ms | 0.04 MB/s |
+| 17 | Бесплатный VPN tg:VLESSFORU 🇫🇮 t.me/rjs… | 🇫🇮 芬兰 | vless | iprofbuh.ru:443 | 5004 ms | 0.60 MB/s |
+| 18 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | gmb2.bachidze.com:443 | 412 ms | 9.05 MB/s |
+| 19 | Бесплатный VPN tg:VLESSFORU 🇺🇸 t.me/rjs… | 🇦🇹 奥地利 | vless | app.streamru33.net:443 | 1014 ms | 8.07 MB/s |
+| 20 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇳🇱 荷兰 | vless | edge.shadowshine.cc:443 | 743 ms | 5.53 MB/s |
 
 ## 配置
 
