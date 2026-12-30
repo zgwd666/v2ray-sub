@@ -201,8 +201,8 @@ def render_readme(stats, settings):
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     if stats.get("real_non_cf") is not None or stats.get("cf_entry") is not None:
-        out.append("- 排序优先级：云端实测通过（非 Cloudflare 在前；再按端口分层 443/8443/8080/2053 > 其余标准端口 > 1270 与高位端口，同档 vless 先于 vmess、ws/grpc/xhttp/raw 先于裸 tcp，同档再按实测延迟/速度）> 非 Cloudflare 且 TCP 可达（按特征打分）> Cloudflare 入口补位；"
-                   "Cloudflare 入口最多 {} 条（本次 {} 条，实测统计见 src/china.py）".format(
+        out.append("- 排序优先级：云端实测通过（非 Cloudflare 在前；端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度）> 非 Cloudflare 且 TCP 可达（按同套打分）> Cloudflare 入口补位；"
+                   "末档端口（1270、52014、>=10000）不用于补齐；Cloudflare 入口最多 {} 条（本次 {} 条，实测统计见 src/china.py）".format(
                        settings.get("max_cf", 150), stats.get("cf_entry", 0)))
     out.append("")
     out.append("| 协议 | 节点数 |")

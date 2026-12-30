@@ -91,23 +91,33 @@ def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
 
 
 PORT_TIER1 = frozenset((443, 8443, 8080, 2053))
+# 末档端口：真实代理复核里 0 命中（52014 为 0/803；1270 与其余高位端口 0~0.3%）
+PORT_TIER3 = frozenset((1270, 52014))
 
 
-def _final_tier_key(item, cf_flags):
-    """最终输出排序键（第 6 步）：真实代理复核显示端口/协议/传输比云端实测的延迟速度更能预测国内可用。
-
-    第一档 443/8443/8080/2053，第二档其余标准端口，第三档 1270 与 >=10000 高位端口；
-    同档 vless 优先于 vmess，ws/grpc/xhttp/raw 优先于裸 tcp；再同档交给调用方保留的
-    实测延迟/速度顺序（rank_real，稳定排序）。CF 入口仍整体排在非 CF 之后。
-    """
-    node = item["node"]
+def _port_tier(node):
+    """端口档：0=443/8443/8080/2053，1=其余标准端口，2=1270、52014 及 >=10000 高位端口。"""
     port = node.get("port") or 0
     if port in PORT_TIER1:
-        tier = 0
-    elif port == 1270 or port >= 10000:
-        tier = 2
-    else:
-        tier = 1
+        return 0
+    if port in PORT_TIER3 or port >= 10000:
+        return 2
+    return 1
+
+
+def _final_tier_key(item, cf_flags, scores):
+    """最终输出排序键（第 6 步）：结构性特征为主，云端实测的延迟/速度只作最后的同分 tie-break。
+
+    依据 95ecbed 的 1500 条逐节点真实代理复核（本机 sing-box + gstatic 204 + baidu 200）：
+    - Actions 实测的“低延迟 + 高速度”是负向信号：0-100ms 命中 0/26、100-200ms 4/103，
+      >=500ms 却是 92/951；>=10MB/s 命中 1.4%，0-5MB/s 为 14.0%（多是 52014 端口的
+      美国优选 IP，国内连不上），所以延迟/速度只能放在最后当 tie-break；
+    - china.score 分桶命中率单调：80+ 20.5% > 70-80 13.0% > 60-70 9.4% < 60 3.2%；
+    - CF 入口真实代理成功率仅 0.9%，仍整体排在非 CF 之后。
+    顺序：① 非 CF 在前；② 端口档；③ china.score 降序；④ vless 先于 vmess、非裸 tcp
+    先于裸 tcp；⑤ 同分才沿用调用方保留的 rank_real 延迟/速度顺序（稳定排序）。
+    """
+    node = item["node"]
     proto = node.get("protocol")
     if proto == "vless":
         proto_rank = 0
@@ -119,7 +129,8 @@ def _final_tier_key(item, cf_flags):
         proto_rank = 3
     transport = (node.get("transport") or "").lower()
     transport_rank = 1 if transport in ("", "tcp") else 0
-    return (1 if cf_flags.get(id(node)) else 0, tier, proto_rank, transport_rank)
+    return (1 if cf_flags.get(id(node)) else 0, _port_tier(node), -scores.get(id(node), 0),
+            proto_rank, transport_rank)
 
 
 def rank_real(items):
@@ -235,17 +246,19 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点里：非 Cloudflare 入口排前面（CF 入口真实代理成功率 0.9% vs 非 CF 9.1%），
-        # 然后按“端口分层 > 协议/传输 > 实测延迟/速度”排（见 _final_tier_key）：
-        # 第一档 443/8443/8080/2053、第二档其余标准端口、第三档 1270 与 >=10000；
-        # 同档 vless 先于 vmess，ws/grpc/xhttp/raw 先于裸 tcp，再同档保留 rank_real 的顺序（稳定排序）
-        real.sort(key=lambda item: _final_tier_key(item, cf_flags))
+        # 实测通过的节点里按结构性特征排（见 _final_tier_key）：非 CF 在前 > 端口档（443/8443/8080/2053
+        # > 其余标准端口 > 末档）> china.score 降序 > vless 先于 vmess、非裸 tcp 先于裸 tcp；
+        # 全部同分时才沿用 rank_real 的云端延迟/速度顺序（Python 排序是稳定的）
+        real.sort(key=lambda item: _final_tier_key(item, cf_flags, scores))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
     # 6. 选出最终输出，优先级：
-    #    ① 云端 sing-box 实测通过（非 CF 在前，CF 在后）  ② 非 CF 且 TCP 可达（按打分从高到低）
-    #    ③ CF 入口且 TCP 可达（只补空缺）。CF 入口整体设上限 max_cf，不允许占满输出。
+    #    ① 云端 sing-box 实测通过（非 CF 在前，CF 在后；按 _final_tier_key 排序）
+    #    ② 非 CF 且 TCP 可达（按打分从高到低）  ③ CF 入口且 TCP 可达（只补空缺）。
+    #    CF 入口整体设上限 max_cf，不允许占满输出。
+    #    末档端口（1270、52014、>=10000）不补齐：这些端口真实代理命中率≈0，第一/二档实测通过
+    #    不足 max_output 时宁可少输出，也不用末档节点填名额。
     max_cf = int(settings.get("max_cf", 150))
     final = []
     used = set()
@@ -261,6 +274,8 @@ def run():
     for item in real:
         if len(final) >= max_output:
             break
+        if _port_tier(item["node"]) == 2:
+            continue  # 末档不补齐
         if cf_flags.get(id(item["node"])) and cf_used >= max_cf:
             continue
         add({"node": item["node"], "latency_ms": item["latency_ms"], "speed_bps": item["speed_bps"],
@@ -270,15 +285,21 @@ def run():
             break
         if id(node) in used:
             continue
+        if _port_tier(node) == 2:
+            continue  # 末档不补齐
         if cf_flags.get(id(node)) and cf_used >= max_cf:
             continue
         add({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False,
              "china_score": scores.get(id(node), 0)})
 
-    # 7. 质量闸门：存活太少时不覆盖上一次结果
+    # 7. 质量闸门：存活太少、或本轮真实测速通过数过低（测速异常 / 回退纯 TCP）时，不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
     if len(final) < min_alive and os.path.exists(all_path):
         print("[gate] alive={} < min_alive={}, keep previous dist untouched".format(len(final), min_alive))
+        return 0
+    min_speed_ok = int(settings.get("min_speed_ok", 300))
+    if len(real) < min_speed_ok and os.path.exists(all_path):
+        print("[gate] speed_ok={} < min_speed_ok={}, keep previous dist untouched".format(len(real), min_speed_ok))
         return 0
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
