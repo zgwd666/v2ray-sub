@@ -15,47 +15,48 @@
 | all.txt | 全部存活节点 | [https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/all.txt](https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/all.txt) |
 | vmess.txt | 仅 vmess | [vmess.txt](https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/vmess.txt) |
 | vless.txt | 仅 vless | [vless.txt](https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/vless.txt) |
-| ss.txt | 仅 ss | [ss.txt](https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/ss.txt) |
+| trojan.txt | 仅 trojan | [trojan.txt](https://raw.githubusercontent.com/zgwd666/v2ray-sub/main/dist/trojan.txt) |
 
 ## 当前状态
 
-- 最后更新：2026-12-30T00:59:54Z
+- 最后更新：2026-12-30T01:54:56Z
 - 输出节点：500 条（上限 500）
-- 存活率：11370 / 15746（72.2%）
-- 真实测速：选取 2000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 1037 个
+- 存活率：11307 / 15874（71.2%）
+- 真实测速：选取 2000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 108 个
 - 订阅源：15 个，成功 15 个
+- 国内直连倾向：482 条为高概率类型（Cloudflare 入口、ws、TLS、443/80 等，实测统计见 src/china.py），排序时优先
 
 | 协议 | 节点数 |
 | --- | --- |
-| vmess | 278 |
-| vless | 86 |
-| trojan | 0 |
-| ss | 136 |
+| vmess | 175 |
+| vless | 305 |
+| trojan | 20 |
+| ss | 0 |
 
 ## 延迟低、速度快的 20 个节点
 
 | # | 名称 | 地区 | 协议 | 地址 | 延迟 | 下载速度 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 美国_123005893+M48 | 🇺🇸 美国 | ss | 173.232.201.9:19999 | 39 ms | 109.84 MB/s |
-| 2 | US 🇺🇸 / @Raydikalx / EB9D6F | 🇺🇸 美国 | vmess | 173.232.201.26:1270 | 42 ms | 77.71 MB/s |
-| 3 | US 🇺🇸 / @Raydikalx / B4F478 | 🇺🇸 美国 | vmess | 173.232.201.24:11371 | 37 ms | 74.08 MB/s |
-| 4 | US 🇺🇸 / @Raydikalx / C30A19 | 🇺🇸 美国 | vmess | 173.232.201.60:11371 | 46 ms | 94.42 MB/s |
-| 5 | US 🇺🇸 / @Raydikalx / 537AD8 | 🇺🇸 美国 | vmess | 173.232.201.33:11371 | 50 ms | 102.18 MB/s |
-| 6 | US 🇺🇸 / @Raydikalx / 643D84 | 🇺🇸 美国 | vmess | 173.232.201.6:11371 | 43 ms | 73.96 MB/s |
-| 7 | US 🇺🇸 / @Raydikalx / 9AD531 | 🇺🇸 美国 | ss | 173.232.201.27:19999 | 54 ms | 115.41 MB/s |
-| 8 | US 🇺🇸 / @Raydikalx / FFB095 | 🇺🇸 美国 | vmess | 173.232.201.8:1270 | 44 ms | 73.44 MB/s |
-| 9 | US 🇺🇸 / @Raydikalx / A6AF60 | 🇺🇸 美国 | vmess | 173.232.201.15:11371 | 46 ms | 75.89 MB/s |
-| 10 | US 🇺🇸 / @Raydikalx / CE90F9 | 🇺🇸 美国 | vmess | 173.232.201.62:1270 | 44 ms | 72.21 MB/s |
-| 11 | US 🇺🇸 / @Raydikalx / 5A10D5 | 🇺🇸 美国 | vmess | 173.232.201.26:1270 | 45 ms | 70.91 MB/s |
-| 12 | US 🇺🇸 / @Raydikalx / 1A7FD6 | 🇺🇸 美国 | vmess | 173.232.201.8:1270 | 43 ms | 66.67 MB/s |
-| 13 | US 🇺🇸 / @Raydikalx / 94351B | 🇺🇸 美国 | vmess | 45.86.50.8:1270 | 44 ms | 66.94 MB/s |
-| 14 | US 🇺🇸 / @Raydikalx / 0FF398 | 🇺🇸 美国 | vmess | 45.86.50.6:11371 | 42 ms | 59.83 MB/s |
-| 15 | US 🇺🇸 / @Raydikalx / B6D4C8 | 🇺🇸 美国 | vmess | 173.232.201.15:11371 | 48 ms | 70.09 MB/s |
-| 16 | US 🇺🇸 / @Raydikalx / 2FDC42 | 🇺🇸 美国 | ss | 173.232.201.63:19999 | 49 ms | 70.46 MB/s |
-| 17 | US 🇺🇸 / @Raydikalx / D18BAE | 🇺🇸 美国 | vmess | 173.232.201.6:11371 | 51 ms | 71.79 MB/s |
-| 18 | US 🇺🇸 / @Raydikalx / EB9D6F | 🇺🇸 美国 | vmess | 173.232.201.26:1270 | 63 ms | 79.89 MB/s |
-| 19 | US 🇺🇸 / @Raydikalx / C30A19 | 🇺🇸 美国 | vmess | 173.232.201.60:11371 | 65 ms | 107.49 MB/s |
-| 20 | US 🇺🇸 / @Raydikalx / BA922B | 🇺🇸 美国 | ss | 45.86.50.18:19999 | 60 ms | 76.66 MB/s |
+| 1 | US 🇺🇸 / @Raydikalx / D0A053 | 🇩🇪 德国 | vless | 104.21.46.87:443 | 884 ms | 4.61 MB/s |
+| 2 | US 🇺🇸 / @Raydikalx / 09CFBA | 🇺🇸 美国 | vmess | 172.67.156.116:443 | 264 ms | 0.27 MB/s |
+| 3 | CA 🇨🇦 / @Raydikalx / 39BCBB | 🇺🇸 美国 | vmess | 188.114.96.3:443 | 2191 ms | 15.29 MB/s |
+| 4 | US 🇺🇸 / @Raydikalx / 19FFC9 | 🇺🇸 美国 | vmess | 104.17.136.198:443 | 872 ms | 1.67 MB/s |
+| 5 | [524ms Австрия AT 🇦🇹 @vlesstrojan] [unv… | 🇺🇸 美国 | trojan | proxy.csctvawtfagent.com:443 | 560 ms | 0.02 MB/s |
+| 6 | US 🇺🇸 / @Raydikalx / 1871C2 | 🇺🇸 美国 | vmess | 104.17.215.148:443 | 959 ms | 1.54 MB/s |
+| 7 | US 🇺🇸 / @Raydikalx / 96482D | 🇺🇸 美国 | vmess | cf.0sm.com:443 | 973 ms | 1.69 MB/s |
+| 8 | US 🇺🇸 / @Raydikalx / 4F3910 | 🇺🇸 美国 | vless | 162.159.249.219:443 | 1445 ms | 3.48 MB/s |
+| 9 | US 🇺🇸 / @Raydikalx / 9BD7BE | 🇺🇸 美国 | vless | 188.114.99.0:443 | 1518 ms | 3.54 MB/s |
+| 10 | CA 🇨🇦 / @Raydikalx / FF3840 | 🇺🇸 美国 | vless | 188.114.98.0:443 | 1492 ms | 3.42 MB/s |
+| 11 | US 🇺🇸 / @Raydikalx / 6E6B54 | 🇺🇸 美国 | vless | 162.159.249.219:443 | 1548 ms | 3.46 MB/s |
+| 12 | US 🇺🇸 / @Raydikalx / B7652A | 🇨🇭 瑞士 | vless | 104.18.2.92:443 | 1395 ms | 2.16 MB/s |
+| 13 | US 🇺🇸 / @Raydikalx / 630875 | 🇺🇸 美国 | vless | 188.114.99.0:443 | 1614 ms | 3.17 MB/s |
+| 14 | US 🇺🇸 / @Raydikalx / 125CAC | 🇺🇸 美国 | vmess | 104.16.0.1:443 | 1211 ms | 0.27 MB/s |
+| 15 | US 🇺🇸 / @Raydikalx / 0C8E98 | 🇺🇸 美国 | vmess | 172.66.203.67:443 | 1287 ms | 0.32 MB/s |
+| 16 | US 🇺🇸 / @Raydikalx / 68D797 | 🇺🇸 美国 | vmess | 172.66.0.1:443 | 1301 ms | 0.31 MB/s |
+| 17 | US 🇺🇸 / @Raydikalx / 19806D | 🇺🇸 美国 | vmess | 172.64.229.21:443 | 1302 ms | 0.28 MB/s |
+| 18 | US 🇺🇸 / @Raydikalx / 512CEF | 未知地区 | vless | 188.114.99.0:443 | 1511 ms | 0.31 MB/s |
+| 19 | [219947] - 🇺🇸 United States / @freenett… | 🇺🇸 美国 | vmess | 172.67.187.145:443 | 4894 ms | 3.02 MB/s |
+| 20 | US 🇺🇸 / @Raydikalx / E24359 | 🇺🇸 美国 | vmess | 172.67.187.145:443 | 4897 ms | 3.05 MB/s |
 
 ## 配置
 
