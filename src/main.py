@@ -203,9 +203,11 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点里，非 Cloudflare 入口排前面（CF 入口真实代理成功率 0.9% vs 非 CF 9.1%）；
-        # 同一档内保留“延迟 + 速度”的综合排序（rank_real 是稳定排序）
-        real.sort(key=lambda item: 1 if cf_flags.get(id(item["node"])) else 0)
+        # 实测通过的节点里：非 Cloudflare 入口排前面（CF 入口真实代理成功率 0.9% vs 非 CF 9.1%），
+        # 再按国内可用性打分从高到低（grpc/ws、8443/443、域名入口、vless 等特征，见 china.py）；
+        # 同分保留 rank_real 的“延迟 + 速度”综合排序（Python 排序是稳定的）
+        real.sort(key=lambda item: (1 if cf_flags.get(id(item["node"])) else 0,
+                                    -scores.get(id(item["node"]), 0)))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 

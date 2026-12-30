@@ -9,6 +9,11 @@
 2. 非 Cloudflare 节点内部（按国内 TCP 可达率）：域名入口 22.4% vs 裸 IP 3.6%，
    ws 16.0% / xhttp 15.2% / grpc 11.8% / tcp 3.3%，TLS 8.3% vs 无 TLS 2.2%，
    443/80 端口 15~17% vs 高位端口 1.1%，ss 仅 0.5%。
+3. 对 1500 条输出逐条做本机真实代理复核（sing-box 出站 + gstatic 204 + baidu 200）：
+   共 33 条成功（2.2%）。分维度成功率：8443 端口 29.2%、443 端口 10.7%、
+   1270/52014/11371 端口 0~0.3%；grpc 45.5% / ws 8.8% / raw 6.2% / tcp 1.6%；
+   vless 8.4% vs vmess 0.3%；域名入口 18.2% vs 裸 IP 1.5%；ss/trojan 为 0。
+   离线回放显示按本打分排序后前 50 可命中约 11 条、前 100 约 22 条（原按延迟序为 0）。
 
 最强信号是“云端 sing-box 实测通过”（由 main.py 直接把它排在最优），
 这里只负责在同一档内继续排出先后。
@@ -63,23 +68,25 @@ def score(node, ip=None):
     if not is_cf_ip(effective_ip):
         s += NON_CF_BONUS
         if not is_ip(host):
-            s += 15  # 非 CF 的域名入口：22% vs 裸 IP 3.6%
+            s += 25  # 非 CF 的域名入口：真实代理 18.2% vs 裸 IP 1.5%
     transport = (node.get("transport") or "").lower()
-    if transport == "ws":
-        s += 20
-    elif transport == "xhttp":
-        s += 10
-    elif transport == "grpc":
-        s += 5
-    if node.get("tls"):
-        s += 10
-    port = node.get("port") or 0
-    if port in (443, 80):
+    if transport == "grpc":
+        s += 25
+    elif transport == "ws":
         s += 15
-    elif port in CF_ALT_PORTS:
+    elif transport in ("xhttp", "raw"):
+        s += 10
+    if node.get("tls"):
+        s += 5
+    port = node.get("port") or 0
+    if port == 8443:
+        s += 25  # 真实代理成功率 29.2%
+    elif port == 443:
+        s += 15  # 10.7%
+    elif port == 80 or port in CF_ALT_PORTS:
         s += 8
-    elif port >= 10000:
-        s -= 10
+    if node.get("protocol") in ("vless", "trojan"):
+        s += 5
     if node.get("protocol") == "ss":
         s -= 25
     return s
