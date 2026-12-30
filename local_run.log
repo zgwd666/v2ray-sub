@@ -1,0 +1,20 @@
+[fetch] ok   free-nodes/v2rayfree (api) -> 61 lines, 52 parsed
+[fetch] ok   mfuu/FreeProxies (api) -> 165 lines, 77 parsed
+[fetch] ok   Pawdroid/Free-servers (api) -> 5 lines, 5 parsed
+[fetch] ok   ripaojiedian/freenode (api) -> 29 lines, 29 parsed
+[fetch] ok   peasoft/NoMoreWalls (api) -> 579 lines, 316 parsed
+[fetch] ok   ermaozi/get_subscribe (api) -> 661 lines, 397 parsed
+[fetch] ok   0xRadikal/Free-v2ray-Configs (api) -> 9292 lines, 9100 parsed
+[fetch] ok   barry-far/V2ray-Config (api) -> 8569 lines, 8455 parsed
+[fetch] ok   Barabama/FreeNodes (api) -> 170 lines, 158 parsed
+[fetch] ok   mahdibland/V2RayAggregator (api) -> 4271 lines, 4057 parsed
+[fetch] ok   MatinGhanbari/v2ray-configs (api) -> 4001 lines, 3949 parsed
+[fetch] ok   ALIILAPRO/v2rayNG-Config (api) -> 2841 lines, 2840 parsed
+[fetch] ok   whoahaow/rjsxrd (api) -> 2083 lines, 2067 parsed
+[fetch] ok   Leon406/SubCrawler (api) -> 1866 lines, 1866 parsed
+[fetch] ok   ShatakVPN/ConfigForge-V2Ray (api) -> 1869 lines, 1709 parsed
+TTP Error 403: rate limit exceeded
+[tcp] unique=9835 targets=8184 (domain resolved 9/1092)
+[tcp] alive=760 in 964.8s
+[speed] batch 1/7 done, ok=0
+[speed] batch 2/7 done, ok=2

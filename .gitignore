@@ -3,6 +3,3 @@ __pycache__/
 .venv/
 .env
 dist/*.tmp
-local_update.log
-local_run*.log
-local_run*.err
