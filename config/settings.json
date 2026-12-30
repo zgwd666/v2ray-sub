@@ -18,7 +18,7 @@
     "enabled": true,
     "singbox": "sing-box",
     "prefilter": 2000,
-    "cf_quota": 200,
+    "cf_quota": 900,
     "batch": 60,
     "base_port": 21000,
     "concurrency": 32,

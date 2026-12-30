@@ -1,6 +1,5 @@
-"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → sing-box 真实测速 → 综合排序截断 → 输出。"""
+"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → 国内可达性打分 → sing-box 真实测速 → 综合排序截断 → 输出。"""
 import concurrent.futures
-import ipaddress
 import json
 import os
 import sys
@@ -12,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import check  # noqa: E402
+import china  # noqa: E402
 import fetch  # noqa: E402
 import parse  # noqa: E402
 import render  # noqa: E402
@@ -48,36 +48,46 @@ def collect(settings):
     return results
 
 
-# Cloudflare 任播 IPv4 段（https://www.cloudflare.com/ips-v4/）
-_CF_NETS = [ipaddress.ip_network(n) for n in (
-    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
-    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
-    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
-    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
-)]
-
-
 def is_cf_host(host):
-    """节点主机是否是 Cloudflare 任播 IP（这类节点 TCP 握手极快，但很多只放行白名单域名）。"""
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return ip.version == 4 and any(ip in net for net in _CF_NETS)
+    """节点主机是否是 Cloudflare 任播 IP。"""
+    return china.is_cf_ip(host)
 
 
-def pick_pool(alive, size, cf_quota):
-    """从 TCP 存活节点里挑真实测速候选：排除 Cloudflare 中转节点，只给它们留少量名额。"""
-    cf_nodes = []
-    other = []
-    for pair in alive:
-        if is_cf_host(pair[0]["host"]):
-            cf_nodes.append(pair)
+def _alive_order_key(pair, scores):
+    """国内可达性分高者优先；同分按境外 TCP 延迟、端口、主机排序。"""
+    node, tcp_ms = pair
+    return (-scores.get(id(node), 0), tcp_ms if tcp_ms is not None else 10 ** 9, node["port"], node["host"])
+
+
+def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
+    """从 TCP 存活节点里挑真实测速候选。
+
+    先按国内可达性打分（见 china.py）从高到低排，同分按境外 TCP 延迟；
+    Cloudflare 入口节点最可能在国内直连可用，但只给 cf_quota 个名额，
+    其余名额留给非 Cloudflare 节点；名额有剩余时再补给被配额挡下的 CF 节点。
+    """
+    scores = scores or {}
+    cf_flags = cf_flags or {}
+    ranked = sorted(alive, key=lambda pair: _alive_order_key(pair, scores))
+    pool = []
+    deferred = []
+    cf_used = 0
+    for pair in ranked:
+        if len(pool) >= size:
+            break
+        if cf_flags.get(id(pair[0])):
+            if cf_used < cf_quota:
+                pool.append(pair)
+                cf_used += 1
+            else:
+                deferred.append(pair)
         else:
-            other.append(pair)
-    other_pool = other[: max(0, size - cf_quota)]
-    cf_pool = cf_nodes[: min(cf_quota, max(0, size - len(other_pool)))]
-    return other_pool + cf_pool
+            pool.append(pair)
+    for pair in deferred:
+        if len(pool) >= size:
+            break
+        pool.append(pair)
+    return pool
 
 
 def rank_real(items):
@@ -164,14 +174,28 @@ def run():
     else:
         alive = [(node, None) for node in unique]
 
-    # 5. 真实测速：对 TCP 延迟最低的一批节点，用 sing-box 实测延迟与下载速度
+    # 4.5 国内可达性打分：云端在境外，只能按节点特征预估“国内是否更可能连上”。
+    # 打分只决定优先级，不改变实测结论；域名入口先解析成 IP 以识别 Cloudflare。
+    scores = {}
+    cf_flags = {}
+    if alive:
+        ip_map = china.resolve_hosts([pair[0] for pair in alive])
+        for node, _ in alive:
+            ip = ip_map.get((node.get("host") or "").lower())
+            scores[id(node)] = china.score(node, ip)
+            cf_flags[id(node)] = china.is_cf_ip(node["host"] if china.is_ip(node["host"]) else ip)
+        high = sum(1 for value in scores.values() if value >= 50)
+        print("[china] resolved={} scored={} high(>=50)={}".format(len(ip_map), len(scores), high))
+
+    # 5. 真实测速：对国内可达性得分高的一批节点，用 sing-box 实测延迟与下载速度
     max_output = int(settings.get("max_output", 500))
     speed_cfg = settings.get("speed_check", {})
     speed_tested = 0
     speed_skipped = 0
     real = []
     if speed_cfg.get("enabled", True) and alive:
-        pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)))
+        pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)),
+                         scores, cf_flags)
         speed_tested = len(pool)
         try:
             real, speed_skipped = speedtest.run(pool, speed_cfg)
@@ -179,24 +203,28 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
+        # 实测通过的节点里，国内可达性高的类型排前面；同一档内保留“延迟 + 速度”的综合排序
+        real.sort(key=lambda item: -scores.get(id(item["node"]), 0))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
-    # 6. 选出最终输出：实测通过的按综合分（延迟 + 速度）排序，不足 max_output 时按 TCP 延迟补齐
+    # 6. 选出最终输出：实测通过的在前；不足 max_output 时按国内可达性打分从高到低补齐
     final = []
     used = set()
     for item in real:
         if len(final) >= max_output:
             break
         final.append({"node": item["node"], "latency_ms": item["latency_ms"],
-                      "speed_bps": item["speed_bps"], "region": item.get("region"), "real": True})
+                      "speed_bps": item["speed_bps"], "region": item.get("region"), "real": True,
+                      "china_score": scores.get(id(item["node"]), 0)})
         used.add(id(item["node"]))
-    for node, tcp_ms in alive:
+    for node, tcp_ms in sorted(alive, key=lambda pair: _alive_order_key(pair, scores)):
         if len(final) >= max_output:
             break
         if id(node) in used:
             continue
-        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False})
+        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False,
+                      "china_score": scores.get(id(node), 0)})
 
     # 7. 质量闸门：存活太少时不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
@@ -222,6 +250,7 @@ def run():
         "speed_tested": speed_tested,
         "speed_ok": len(real),
         "output": len(final),
+        "china_high": sum(1 for item in final if item.get("china_score", 0) >= 50),
         "by_protocol": {p: proto_counts.get(p, 0) for p in parse.SUPPORTED},
         "top": [
             {
@@ -232,6 +261,7 @@ def run():
                 "latency_ms": item["latency_ms"],
                 "speed_kbps": round(item["speed_bps"] / 1024.0, 1) if item["speed_bps"] is not None else None,
                 "region": item.get("region"),
+                "china_score": item.get("china_score", 0),
             }
             for item in final[:20]
         ],
