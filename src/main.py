@@ -90,6 +90,38 @@ def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
     return pool
 
 
+PORT_TIER1 = frozenset((443, 8443, 8080, 2053))
+
+
+def _final_tier_key(item, cf_flags):
+    """最终输出排序键（第 6 步）：真实代理复核显示端口/协议/传输比云端实测的延迟速度更能预测国内可用。
+
+    第一档 443/8443/8080/2053，第二档其余标准端口，第三档 1270 与 >=10000 高位端口；
+    同档 vless 优先于 vmess，ws/grpc/xhttp/raw 优先于裸 tcp；再同档交给调用方保留的
+    实测延迟/速度顺序（rank_real，稳定排序）。CF 入口仍整体排在非 CF 之后。
+    """
+    node = item["node"]
+    port = node.get("port") or 0
+    if port in PORT_TIER1:
+        tier = 0
+    elif port == 1270 or port >= 10000:
+        tier = 2
+    else:
+        tier = 1
+    proto = node.get("protocol")
+    if proto == "vless":
+        proto_rank = 0
+    elif proto == "trojan":
+        proto_rank = 1
+    elif proto == "vmess":
+        proto_rank = 2
+    else:
+        proto_rank = 3
+    transport = (node.get("transport") or "").lower()
+    transport_rank = 1 if transport in ("", "tcp") else 0
+    return (1 if cf_flags.get(id(node)) else 0, tier, proto_rank, transport_rank)
+
+
 def rank_real(items):
     """综合打分：真实延迟排名（越低越好）+ 下载速度排名（越快越好），各占一半权重。"""
     n = len(items)
@@ -204,10 +236,10 @@ def run():
             real = []
         real = rank_real(real)
         # 实测通过的节点里：非 Cloudflare 入口排前面（CF 入口真实代理成功率 0.9% vs 非 CF 9.1%），
-        # 再按国内可用性打分从高到低（grpc/ws、8443/443、域名入口、vless 等特征，见 china.py）；
-        # 同分保留 rank_real 的“延迟 + 速度”综合排序（Python 排序是稳定的）
-        real.sort(key=lambda item: (1 if cf_flags.get(id(item["node"])) else 0,
-                                    -scores.get(id(item["node"]), 0)))
+        # 然后按“端口分层 > 协议/传输 > 实测延迟/速度”排（见 _final_tier_key）：
+        # 第一档 443/8443/8080/2053、第二档其余标准端口、第三档 1270 与 >=10000；
+        # 同档 vless 先于 vmess，ws/grpc/xhttp/raw 先于裸 tcp，再同档保留 rank_real 的顺序（稳定排序）
+        real.sort(key=lambda item: _final_tier_key(item, cf_flags))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
