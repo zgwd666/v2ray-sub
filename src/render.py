@@ -200,9 +200,10 @@ def render_readme(stats, settings):
         out.append("- 真实测速：选取 {} 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 {} 个".format(speed_tested, speed_ok))
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
-    if stats.get("china_high"):
-        out.append("- 国内直连倾向：{} 条为高概率类型（Cloudflare 入口、ws、TLS、443/80 等，实测统计见 src/china.py），排序时优先".format(
-            stats.get("china_high")))
+    if stats.get("real_non_cf") is not None or stats.get("cf_entry") is not None:
+        out.append("- 排序优先级：云端实测通过（非 Cloudflare 在前）> 非 Cloudflare 且 TCP 可达（按域名入口、ws、TLS、443/80 等特征打分）> Cloudflare 入口补位；"
+                   "Cloudflare 入口最多 {} 条（本次 {} 条，实测统计见 src/china.py）".format(
+                       settings.get("max_cf", 150), stats.get("cf_entry", 0)))
     out.append("")
     out.append("| 协议 | 节点数 |")
     out.append("| --- | --- |")

@@ -1,12 +1,17 @@
-"""国内可达性启发式打分。
+"""国内可用性启发式打分（只用于排序，不改变实测结论）。
 
-分数来自 2026-12 对同一批公开源节点池（约 1.1 万个）在本机国内网络与境外网络
-TCP 可达性的对照统计：Cloudflare 入口、ws 传输、TLS、443/80 端口、域名入口的
-节点在国内可达率显著更高（Cloudflare 入口约 46%、ws 约 29%、443 约 21%），
-高位随机端口、裸 ss 节点则几乎全部不可达（ss 仅 0.5%）。
+2026-12 两轮实测结论：
+1. 对同一批公开源节点池（约 1.1 万个）做国内网络 TCP 可达性对照：Cloudflare 入口
+   46% 可达、ws 约 29%、443/80 约 21%；但在国内网络用 sing-box 建真实出站做
+   代理请求时，Cloudflare 入口 423 条里只有 4 条成功（0.9%），非 Cloudflare
+   77 条里有 7 条成功（9.1%）——CF 入口多为“优选 IP + 白名单域名”玩法，
+   TCP 能握手但真实代理过不去。因此 **不给 CF 入口加分**，只把它当低优先级。
+2. 非 Cloudflare 节点内部（按国内 TCP 可达率）：域名入口 22.4% vs 裸 IP 3.6%，
+   ws 16.0% / xhttp 15.2% / grpc 11.8% / tcp 3.3%，TLS 8.3% vs 无 TLS 2.2%，
+   443/80 端口 15~17% vs 高位端口 1.1%，ss 仅 0.5%。
 
-这里只做"更可能在国内连上"的排序偏好，不做保证：真正的可用性仍由云端
-TCP 初筛 + sing-box 实测决定。
+最强信号是“云端 sing-box 实测通过”（由 main.py 直接把它排在最优），
+这里只负责在同一档内继续排出先后。
 """
 import ipaddress
 
@@ -20,6 +25,9 @@ CF_NETS = tuple(ipaddress.ip_network(n) for n in (
 
 # Cloudflare 代理常用的非标准 HTTPS 端口
 CF_ALT_PORTS = frozenset((2053, 2083, 2087, 2095, 2096, 8080, 8443, 8880))
+
+# 非 CF 入口的基础分：保证“非 CF 且 TCP 可达”整体排在 CF 入口之前
+NON_CF_BONUS = 30
 
 
 def is_ip(host):
@@ -41,21 +49,24 @@ def is_cf_ip(ip):
     return addr.version == 4 and any(addr in net for net in CF_NETS)
 
 
-def score(node, ip=None):
-    """返回 0~85 的整数分：越高越可能在国内网络直连可用。
+def is_cf_entry(node, ip=None):
+    """节点入口是否走 Cloudflare 任播（host 是 IP 直接判断；是域名则看解析出的 ip）。"""
+    host = node.get("host") or ""
+    return is_cf_ip(host if is_ip(host) else ip)
 
-    node 为 parse.parse_line 的返回值；ip 是 host 解析后的 IP（host 本身是 IP 时可省略）。
-    """
+
+def score(node, ip=None):
+    """返回整数分：越高越优先。CF 入口不加分（真实代理成功率仅 0.9%），非 CF 入口 +30。"""
     host = node.get("host") or ""
     effective_ip = host if is_ip(host) else (ip or None)
     s = 0
-    if is_cf_ip(effective_ip):
-        s += 35
-    elif not is_ip(host):
-        s += 15  # 域名入口（非 Cloudflare）：约 22% 可达，高于裸 IP 的 7%
+    if not is_cf_ip(effective_ip):
+        s += NON_CF_BONUS
+        if not is_ip(host):
+            s += 15  # 非 CF 的域名入口：22% vs 裸 IP 3.6%
     transport = (node.get("transport") or "").lower()
     if transport == "ws":
-        s += 25
+        s += 20
     elif transport == "xhttp":
         s += 10
     elif transport == "grpc":
@@ -66,7 +77,7 @@ def score(node, ip=None):
     if port in (443, 80):
         s += 15
     elif port in CF_ALT_PORTS:
-        s += 10
+        s += 8
     elif port >= 10000:
         s -= 10
     if node.get("protocol") == "ss":

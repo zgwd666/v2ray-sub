@@ -62,9 +62,9 @@ def _alive_order_key(pair, scores):
 def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
     """从 TCP 存活节点里挑真实测速候选。
 
-    先按国内可达性打分（见 china.py）从高到低排，同分按境外 TCP 延迟；
-    Cloudflare 入口节点最可能在国内直连可用，但只给 cf_quota 个名额，
-    其余名额留给非 Cloudflare 节点；名额有剩余时再补给被配额挡下的 CF 节点。
+    先按国内可用性打分（见 china.py）从高到低排：非 Cloudflare 入口整体优先，
+    同分按境外 TCP 延迟。Cloudflare 入口只在 cf_quota 个名额内进候选池
+    （CF 入口真实代理成功率仅 0.9%，不能让它刷屏）；名额有剩余时再补给 CF。
     """
     scores = scores or {}
     cf_flags = cf_flags or {}
@@ -203,28 +203,43 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点里，国内可达性高的类型排前面；同一档内保留“延迟 + 速度”的综合排序
-        real.sort(key=lambda item: -scores.get(id(item["node"]), 0))
+        # 实测通过的节点里，非 Cloudflare 入口排前面（CF 入口真实代理成功率 0.9% vs 非 CF 9.1%）；
+        # 同一档内保留“延迟 + 速度”的综合排序（rank_real 是稳定排序）
+        real.sort(key=lambda item: 1 if cf_flags.get(id(item["node"])) else 0)
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
-    # 6. 选出最终输出：实测通过的在前；不足 max_output 时按国内可达性打分从高到低补齐
+    # 6. 选出最终输出，优先级：
+    #    ① 云端 sing-box 实测通过（非 CF 在前，CF 在后）  ② 非 CF 且 TCP 可达（按打分从高到低）
+    #    ③ CF 入口且 TCP 可达（只补空缺）。CF 入口整体设上限 max_cf，不允许占满输出。
+    max_cf = int(settings.get("max_cf", 150))
     final = []
     used = set()
+    cf_used = 0
+
+    def add(item):
+        nonlocal cf_used
+        final.append(item)
+        used.add(id(item["node"]))
+        if cf_flags.get(id(item["node"])):
+            cf_used += 1
+
     for item in real:
         if len(final) >= max_output:
             break
-        final.append({"node": item["node"], "latency_ms": item["latency_ms"],
-                      "speed_bps": item["speed_bps"], "region": item.get("region"), "real": True,
-                      "china_score": scores.get(id(item["node"]), 0)})
-        used.add(id(item["node"]))
+        if cf_flags.get(id(item["node"])) and cf_used >= max_cf:
+            continue
+        add({"node": item["node"], "latency_ms": item["latency_ms"], "speed_bps": item["speed_bps"],
+             "region": item.get("region"), "real": True, "china_score": scores.get(id(item["node"]), 0)})
     for node, tcp_ms in sorted(alive, key=lambda pair: _alive_order_key(pair, scores)):
         if len(final) >= max_output:
             break
         if id(node) in used:
             continue
-        final.append({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False,
-                      "china_score": scores.get(id(node), 0)})
+        if cf_flags.get(id(node)) and cf_used >= max_cf:
+            continue
+        add({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False,
+             "china_score": scores.get(id(node), 0)})
 
     # 7. 质量闸门：存活太少时不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
@@ -251,6 +266,8 @@ def run():
         "speed_ok": len(real),
         "output": len(final),
         "china_high": sum(1 for item in final if item.get("china_score", 0) >= 50),
+        "cf_entry": cf_used,
+        "real_non_cf": sum(1 for item in final if item.get("real") and not cf_flags.get(id(item["node"]))),
         "by_protocol": {p: proto_counts.get(p, 0) for p in parse.SUPPORTED},
         "top": [
             {
