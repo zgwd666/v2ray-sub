@@ -59,16 +59,39 @@ def _alive_order_key(pair, scores):
     return (-scores.get(id(node), 0), tcp_ms if tcp_ms is not None else 10 ** 9, node["port"], node["host"])
 
 
+def source_tier(node):
+    """来源分层（按节点名里的来源标记）：数字越小越优先，4 = 直接剔除。
+
+    0 档：名称含 t.me/ 或 @ripaojiedian（高置信来源）
+    1 档：其余非 @Raydikalx、非 @HardVpn_robot 的节点
+    2 档：@Raydikalx 且域名入口
+    3 档：@Raydikalx 且纯 IP 入口
+    4 档：@HardVpn_robot（两批真代理复核各 0/22，全部失败，不进候选池也不进输出）
+    依据 af50de7（750 条）与 95ecbed（1500 条）两批逐节点真代理复核，奇偶分半稳定：
+    t.me/ 34.3% / 21.5%，@ripaojiedian 71.4% / 100%，@Raydikalx 域名入口 14.7% / 19.7%，
+    @Raydikalx 纯 IP 5.7% / 2.2%，其余来源 8.3% / 5.0%。
+    """
+    name = (node.get("name") or "").lower()
+    if "@hardvpn_robot" in name:
+        return 4
+    if "t.me/" in name or "@ripaojiedian" in name:
+        return 0
+    if "@raydikalx" in name:
+        return 2 if not china.is_ip(node.get("host") or "") else 3
+    return 1
+
+
 def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
     """从 TCP 存活节点里挑真实测速候选。
 
-    先按国内可用性打分（见 china.py）从高到低排：非 Cloudflare 入口整体优先，
-    同分按境外 TCP 延迟。Cloudflare 入口只在 cf_quota 个名额内进候选池
-    （CF 入口真实代理成功率仅 0.9%，不能让它刷屏）；名额有剩余时再补给 CF。
+    先剔除 @HardVpn_robot 来源，再按国内可用性打分（见 china.py）从高到低排：
+    非 Cloudflare 入口整体优先，同分按境外 TCP 延迟。Cloudflare 入口只在 cf_quota 个名额内
+    进候选池（CF 入口真实代理成功率仅 0.9%，不能让它刷屏）；名额有剩余时再补给 CF。
     """
     scores = scores or {}
     cf_flags = cf_flags or {}
-    ranked = sorted(alive, key=lambda pair: _alive_order_key(pair, scores))
+    ranked = sorted([pair for pair in alive if source_tier(pair[0]) != 4],
+                    key=lambda pair: _alive_order_key(pair, scores))
     pool = []
     deferred = []
     cf_used = 0
@@ -114,8 +137,12 @@ def _final_tier_key(item, cf_flags, scores):
       美国优选 IP，国内连不上），所以延迟/速度只能放在最后当 tie-break；
     - china.score 分桶命中率单调：80+ 20.5% > 70-80 13.0% > 60-70 9.4% < 60 3.2%；
     - CF 入口真实代理成功率仅 0.9%，仍整体排在非 CF 之后。
-    顺序：① 非 CF 在前；② 端口档；③ china.score 降序；④ vless 先于 vmess、非裸 tcp
-    先于裸 tcp；⑤ 同分才沿用调用方保留的 rank_real 延迟/速度顺序（稳定排序）。
+    顺序：① 非 CF 在前；② 来源分层（见 source_tier：t.me/ 与 @ripaojiedian > 其余来源 >
+    @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 剔除）；③ 端口档；④ china.score 降序；
+    ⑤ vless 先于 vmess、非裸 tcp 先于裸 tcp；⑥ 同分才沿用调用方保留的 rank_real 延迟/速度顺序
+    （稳定排序）。来源分层依据 af50de7 与 95ecbed 两批逐节点真代理复核（奇偶分半稳定）：
+    t.me/ 34.3% / 21.5%，@ripaojiedian 71.4% / 100%，其余来源 8.3% / 5.0%，
+    @Raydikalx 域名入口 14.7% / 19.7% vs 纯 IP 5.7% / 2.2%，@HardVpn_robot 两批各 0/22。
     """
     node = item["node"]
     proto = node.get("protocol")
@@ -129,8 +156,8 @@ def _final_tier_key(item, cf_flags, scores):
         proto_rank = 3
     transport = (node.get("transport") or "").lower()
     transport_rank = 1 if transport in ("", "tcp") else 0
-    return (1 if cf_flags.get(id(node)) else 0, _port_tier(node), -scores.get(id(node), 0),
-            proto_rank, transport_rank)
+    return (1 if cf_flags.get(id(node)) else 0, source_tier(node), _port_tier(node),
+            -scores.get(id(node), 0), proto_rank, transport_rank)
 
 
 def rank_real(items):
@@ -246,51 +273,39 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点里按结构性特征排（见 _final_tier_key）：非 CF 在前 > 端口档（443/8443/8080/2053
-        # > 其余标准端口 > 末档）> china.score 降序 > vless 先于 vmess、非裸 tcp 先于裸 tcp；
-        # 全部同分时才沿用 rank_real 的云端延迟/速度顺序（Python 排序是稳定的）
+        # 实测通过的节点里按结构性特征排（见 _final_tier_key）：非 CF 在前 > 来源分层（t.me/ 与
+        # @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 剔除）
+        # > 端口档（443/8443/8080/2053 > 其余标准端口 > 末档）> china.score 降序 > vless 先于 vmess、
+        # 非裸 tcp 先于裸 tcp；全部同分时才沿用 rank_real 的云端延迟/速度顺序（Python 排序是稳定的）
         real.sort(key=lambda item: _final_tier_key(item, cf_flags, scores))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
-    # 6. 选出最终输出，优先级：
-    #    ① 云端 sing-box 实测通过（非 CF 在前，CF 在后；按 _final_tier_key 排序）
-    #    ② 非 CF 且 TCP 可达（按打分从高到低）  ③ CF 入口且 TCP 可达（只补空缺）。
+    # 6. 选出最终输出：名额全部来自“云端 sing-box 实测通过”的节点（不再用 TCP 可达节点补齐）。
+    #    排序按 _final_tier_key：非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输 >
+    #    实测延迟/速度。@HardVpn_robot 来源直接排除（pick_pool 已剔除，这里再兜底一次）；
+    #    末档端口（1270、52014、>=10000）不补齐（真实代理命中率≈0）；
     #    CF 入口整体设上限 max_cf，不允许占满输出。
-    #    末档端口（1270、52014、>=10000）不补齐：这些端口真实代理命中率≈0，第一/二档实测通过
-    #    不足 max_output 时宁可少输出，也不用末档节点填名额。
     max_cf = int(settings.get("max_cf", 150))
     final = []
     used = set()
     cf_used = 0
 
-    def add(item):
-        nonlocal cf_used
-        final.append(item)
-        used.add(id(item["node"]))
-        if cf_flags.get(id(item["node"])):
-            cf_used += 1
-
     for item in real:
         if len(final) >= max_output:
             break
-        if _port_tier(item["node"]) == 2:
-            continue  # 末档不补齐
-        if cf_flags.get(id(item["node"])) and cf_used >= max_cf:
-            continue
-        add({"node": item["node"], "latency_ms": item["latency_ms"], "speed_bps": item["speed_bps"],
-             "region": item.get("region"), "real": True, "china_score": scores.get(id(item["node"]), 0)})
-    for node, tcp_ms in sorted(alive, key=lambda pair: _alive_order_key(pair, scores)):
-        if len(final) >= max_output:
-            break
-        if id(node) in used:
-            continue
+        node = item["node"]
+        if source_tier(node) == 4:
+            continue  # @HardVpn_robot 直接排除
         if _port_tier(node) == 2:
             continue  # 末档不补齐
         if cf_flags.get(id(node)) and cf_used >= max_cf:
             continue
-        add({"node": node, "latency_ms": tcp_ms, "speed_bps": None, "region": None, "real": False,
-             "china_score": scores.get(id(node), 0)})
+        final.append({"node": node, "latency_ms": item["latency_ms"], "speed_bps": item["speed_bps"],
+                      "region": item.get("region"), "real": True, "china_score": scores.get(id(node), 0)})
+        used.add(id(node))
+        if cf_flags.get(id(node)):
+            cf_used += 1
 
     # 7. 质量闸门：存活太少、或本轮真实测速通过数过低（测速异常 / 回退纯 TCP）时，不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))

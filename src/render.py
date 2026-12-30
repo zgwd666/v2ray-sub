@@ -177,7 +177,7 @@ def render_readme(stats, settings):
     out.append("")
     out.append("## 订阅地址")
     out.append("")
-    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，按延迟与下载速度综合排序，越靠前越好）：")
+    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：按来源分层、端口档、国内可用性特征综合排序，越靠前越好）：")
     out.append("")
     out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 🇺🇸 美国 75ms 39.53MB/s\"（地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区，延迟为 sing-box 真实延迟，速度为 10MB 文件实测下载速度，统一用 MB/s 保留两位小数）；只过了 TCP 初筛、未实测的节点标 \"未测速\"。")
     out.append("")
@@ -201,9 +201,12 @@ def render_readme(stats, settings):
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     if stats.get("real_non_cf") is not None or stats.get("cf_entry") is not None:
-        out.append("- 排序优先级：云端实测通过（非 Cloudflare 在前；端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度）> 非 Cloudflare 且 TCP 可达（按同套打分）> Cloudflare 入口补位；"
-                   "末档端口（1270、52014、>=10000）不用于补齐；Cloudflare 入口最多 {} 条（本次 {} 条，实测统计见 src/china.py）".format(
-                       settings.get("max_cf", 150), stats.get("cf_entry", 0)))
+        out.append("- 排序优先级（只从云端实测通过的节点里选，数量上限 {max_out} 条）：非 Cloudflare 在前；"
+                   "来源分层 t.me/ 与 @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 不收录；"
+                   "再按端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，"
+                   "再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度。末档端口（1270、52014、>=10000）与 TCP 可达节点都不用于补齐；"
+                   "Cloudflare 入口最多 {max_cf} 条（本次 {cf} 条，实测统计见 src/china.py 与 src/main.py 的 source_tier）。".format(
+                       max_out=max_out, max_cf=settings.get("max_cf", 150), cf=stats.get("cf_entry", 0)))
     out.append("")
     out.append("| 协议 | 节点数 |")
     out.append("| --- | --- |")

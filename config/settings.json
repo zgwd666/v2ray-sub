@@ -1,7 +1,7 @@
 {
   "repo": "zgwd666/v2ray-sub",
   "branch": "main",
-  "max_output": 750,
+  "max_output": 200,
   "max_cf": 150,
   "min_alive": 30,
   "min_speed_ok": 300,
