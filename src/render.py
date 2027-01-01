@@ -93,15 +93,16 @@ def format_speed(speed_bps):
 
 
 def decorate_raw(node, latency_ms=None, speed_bps=None, region=None, ai_pass=None, ai_total=None):
-    """把“地区 + 实测延迟 + AI 纯净度”写进节点的显示名，客户端列表里一眼能看到。
+    """把节点显示名重构成简洁标签：🇯🇵 日本 85ms AI 5/7。
 
-    名称格式：<原名> | 🇯🇵 日本 85ms AI 5/7（地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区，
-    延迟为 sing-box 经该节点访问 gstatic generate_204 的真实耗时，AI x/y 表示 7 项 AI 服务检测
-    （OpenAI 必检 + Claude / Gemini / AI Studio / Grok / Copilot / Anthropic 加分项）里通过了几项）。
-    查不到出口地区时显示“未知地区”；不再显示下载速度。
-    vmess 改 JSON 里的 ps 字段后重新 base64；vless/trojan/ss 改写 # 后面的备注。
+    只保留三项实测信息，不再拼接冗长的原始名称（原始名称里常带广告/旧速度残留）：
+      地区：节点出口 IP 经 Cloudflare trace 查到的国家/地区，查不到时写“未知地区”；
+      延迟：sing-box 经该节点访问 gstatic generate_204 的实测耗时（毫秒）；
+      AI x/y：7 项 AI 服务检测（OpenAI 必检 + Claude / Gemini / AI Studio / Grok / Copilot / Anthropic
+              加分项）里通过的项数。
+    完全没有可写信息时才退回原始名称。vmess 改 JSON 里的 ps 字段后重新 base64；
+    vless/trojan/ss 改写 # 后面的备注。
     """
-    orig = " ".join(str(node.get("name") or "").replace("#", " ").split())
     parts = []
     if region:
         parts.append(region_label(region))
@@ -113,8 +114,8 @@ def decorate_raw(node, latency_ms=None, speed_bps=None, region=None, ai_pass=Non
         parts.append("AI {}/{}".format(int(ai_pass or 0), int(ai_total)))
     elif speed_bps is not None:
         parts.append(format_speed(speed_bps) or "")
-    tag = " ".join(x for x in parts if x)
-    name = orig + " | " + tag if orig else tag
+    orig = " ".join(str(node.get("name") or "").replace("#", " ").split())
+    name = " ".join(x for x in parts if x) or orig or "node"
     raw = node.get("raw") or ""
     proto = node.get("protocol")
     try:
@@ -186,7 +187,7 @@ def render_readme(stats, settings):
     out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：亚洲纯净节点优先，"
                "再按 AI 可用性通过数与实测延迟排序，越靠前越好）：")
     out.append("")
-    out.append("每个节点名称末尾都带实测标签，例如 \"原名 | 🇯🇵 日本 85ms AI 5/7\"：地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区；"
+    out.append("节点名称直接使用简洁标签，例如 \"🇯🇵 日本 85ms AI 5/7\"（不再保留冗长的原始名称）：地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区；"
                "延迟为 sing-box 经该节点访问 gstatic generate_204 的实测耗时；AI x/7 为该节点实际访问 7 项 AI 服务检测地址的通过数"
                "（OpenAI/ChatGPT 为必检项，不通的节点不收录；Claude、Gemini、Google AI Studio、Grok、Copilot、Anthropic 为加分项，通过越多越纯）。"
                "本订阅不再检测下载速度。")
