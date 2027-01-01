@@ -1,4 +1,5 @@
-"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → 国内可达性打分 → sing-box 真实测速 → 综合排序截断 → 输出。"""
+"""聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → 国内可达性打分 →
+sing-box 真实检测（延迟 + 出口地区 + AI 纯净度，不测下载速度）→ 亚洲纯净节点优先排序截断 → 输出。"""
 import concurrent.futures
 import json
 import os
@@ -14,6 +15,7 @@ import check  # noqa: E402
 import china  # noqa: E402
 import fetch  # noqa: E402
 import parse  # noqa: E402
+import purity  # noqa: E402
 import render  # noqa: E402
 import speedtest  # noqa: E402
 
@@ -54,9 +56,14 @@ def is_cf_host(host):
 
 
 def _alive_order_key(pair, scores):
-    """国内可达性分高者优先；同分按境外 TCP 延迟、端口、主机排序。"""
+    """挑测速候选时的顺序：亚洲提示优先，其次国内可达性分，再按境外 TCP 延迟、端口、主机。
+
+    节点名里的国旗/国家关键词只是提示（见 purity.asia_hint），用来让 5000 个候选名额
+    尽可能覆盖亚洲节点；最终是否亚洲以 sing-box 实测的出口地区为准。
+    """
     node, tcp_ms = pair
-    return (-scores.get(id(node), 0), tcp_ms if tcp_ms is not None else 10 ** 9, node["port"], node["host"])
+    return (-purity.asia_hint(node), -scores.get(id(node), 0),
+            tcp_ms if tcp_ms is not None else 10 ** 9, node["port"], node["host"])
 
 
 def source_tier(node):
@@ -129,20 +136,15 @@ def _port_tier(node):
 
 
 def _final_tier_key(item, cf_flags, scores):
-    """最终输出排序键（第 6 步）：结构性特征为主，云端实测的延迟/速度只作最后的同分 tie-break。
+    """最终输出排序键（第 6 步）：亚洲地区优先 → AI 纯净度 → 实测延迟，不再看下载速度。
 
-    依据 95ecbed 的 1500 条逐节点真实代理复核（本机 sing-box + gstatic 204 + baidu 200）：
-    - Actions 实测的“低延迟 + 高速度”是负向信号：0-100ms 命中 0/26、100-200ms 4/103，
-      >=500ms 却是 92/951；>=10MB/s 命中 1.4%，0-5MB/s 为 14.0%（多是 52014 端口的
-      美国优选 IP，国内连不上），所以延迟/速度只能放在最后当 tie-break；
-    - china.score 分桶命中率单调：80+ 20.5% > 70-80 13.0% > 60-70 9.4% < 60 3.2%；
-    - CF 入口真实代理成功率仅 0.9%，仍整体排在非 CF 之后。
-    顺序：① 非 CF 在前；② 来源分层（见 source_tier：t.me/ 与 @ripaojiedian > 其余来源 >
-    @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 剔除）；③ 端口档；④ china.score 降序；
-    ⑤ vless 先于 vmess、非裸 tcp 先于裸 tcp；⑥ 同分才沿用调用方保留的 rank_real 延迟/速度顺序
-    （稳定排序）。来源分层依据 af50de7 与 95ecbed 两批逐节点真代理复核（奇偶分半稳定）：
-    t.me/ 34.3% / 21.5%，@ripaojiedian 71.4% / 100%，其余来源 8.3% / 5.0%，
-    @Raydikalx 域名入口 14.7% / 19.7% vs 纯 IP 5.7% / 2.2%，@HardVpn_robot 两批各 0/22。
+    进入这里的前提是“延迟 204 通过 + 必检 AI（OpenAI/ChatGPT）通过”（见第 6 步）。
+    1. 亚洲分档（purity.asia_tier，出口地区来自 Cloudflare trace 的 loc）：
+       0 = 日本 / 新加坡 / 韩国 / 台湾；1 = 其余亚洲；2 = 非亚洲（亚洲纯净节点不足 max_output 时才补位）；
+    2. AI 纯净度：ai_pass 降序（OpenAI、Claude、Gemini、AI Studio、Grok、Copilot、Anthropic 通过数）；
+    3. 实测延迟升序（gstatic generate_204 的 204 往返时间）；
+    4. 同分 tie-break：非 CF 在前 → 来源分层（source_tier，@HardVpn_robot 已剔除）→ 端口档 →
+       china.score 降序 → vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp。
     """
     node = item["node"]
     proto = node.get("protocol")
@@ -156,26 +158,16 @@ def _final_tier_key(item, cf_flags, scores):
         proto_rank = 3
     transport = (node.get("transport") or "").lower()
     transport_rank = 1 if transport in ("", "tcp") else 0
-    return (1 if cf_flags.get(id(node)) else 0, source_tier(node), _port_tier(node),
+    latency = item.get("latency_ms")
+    lat_key = latency if latency is not None else 10 ** 9
+    return (purity.asia_tier(item.get("region")), -int(item.get("ai_pass") or 0), lat_key,
+            1 if cf_flags.get(id(node)) else 0, source_tier(node), _port_tier(node),
             -scores.get(id(node), 0), proto_rank, transport_rank)
 
 
 def rank_real(items):
-    """综合打分：真实延迟排名（越低越好）+ 下载速度排名（越快越好），各占一半权重。"""
-    n = len(items)
-    if n == 0:
-        return items
-    by_lat = sorted(range(n), key=lambda i: (items[i]["latency_ms"], -items[i]["speed_bps"]))
-    by_spd = sorted(range(n), key=lambda i: (-items[i]["speed_bps"], items[i]["latency_ms"]))
-    denom = max(1, n - 1)
-    score = [0.0] * n
-    for rank, i in enumerate(by_lat):
-        score[i] += 0.5 * rank / denom
-    for rank, i in enumerate(by_spd):
-        score[i] += 0.5 * rank / denom
-    for i, item in enumerate(items):
-        item["score"] = round(score[i], 4)
-    items.sort(key=lambda it: (it["score"], it["latency_ms"], -it["speed_bps"]))
+    """只按实测延迟升序（越低越好）；下载速度不再检测、也不参与排序。"""
+    items.sort(key=lambda it: (it["latency_ms"] if it["latency_ms"] is not None else 10 ** 9))
     return items
 
 
@@ -257,7 +249,7 @@ def run():
         high = sum(1 for value in scores.values() if value >= 50)
         print("[china] resolved={} scored={} high(>=50)={}".format(len(ip_map), len(scores), high))
 
-    # 5. 真实测速：对国内可达性得分高的一批节点，用 sing-box 实测延迟与下载速度
+    # 5. 真实检测：从候选池里用 sing-box 实测延迟（204）、出口地区和 AI 纯净度（不测下载速度）
     max_output = int(settings.get("max_output", 500))
     speed_cfg = settings.get("speed_check", {})
     speed_tested = 0
@@ -273,17 +265,19 @@ def run():
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点里按结构性特征排（见 _final_tier_key）：非 CF 在前 > 来源分层（t.me/ 与
-        # @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 剔除）
-        # > 端口档（443/8443/8080/2053 > 其余标准端口 > 末档）> china.score 降序 > vless 先于 vmess、
-        # 非裸 tcp 先于裸 tcp；全部同分时才沿用 rank_real 的云端延迟/速度顺序（Python 排序是稳定的）
+        # 实测通过的节点按“亚洲优先 + AI 纯净度 + 延迟”排序（见 _final_tier_key）：
+        # 亚洲分档（0=日新韩台 > 1=其余亚洲 > 2=非亚洲）> ai_pass 降序 > 实测延迟升序 >
+        # 非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输（同分稳定排序）
         real.sort(key=lambda item: _final_tier_key(item, cf_flags, scores))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
     # 6. 选出最终输出：名额全部来自“云端 sing-box 实测通过”的节点（不再用 TCP 可达节点补齐）。
-    #    排序按 _final_tier_key：非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输 >
-    #    实测延迟/速度。@HardVpn_robot 来源直接排除（pick_pool 已剔除，这里再兜底一次）；
+    #    进入 final 前还要满足必检项：AI 纯净度硬门槛 openai_ok=True（经节点访问 OpenAI/ChatGPT
+    #    检测地址返回 200），否则不计入。排序按 _final_tier_key：亚洲分档 > AI 通过数降序 >
+    #    实测延迟升序 > 非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输；
+    #    亚洲节点（0/1 档）排在前面自然优先入选，只有亚洲纯净节点不足 max_output 时才由非亚洲补位。
+    #    @HardVpn_robot 来源直接排除（pick_pool 已剔除，这里再兜底一次）；
     #    末档端口（1270、52014、>=10000）不补齐（真实代理命中率≈0）；
     #    CF 入口整体设上限 max_cf，不允许占满输出。
     max_cf = int(settings.get("max_cf", 150))
@@ -295,30 +289,38 @@ def run():
         if len(final) >= max_output:
             break
         node = item["node"]
+        if not item.get("openai_ok"):
+            continue  # AI 纯净度硬门槛：OpenAI/ChatGPT 不通的节点不输出
         if source_tier(node) == 4:
             continue  # @HardVpn_robot 直接排除
         if _port_tier(node) == 2:
             continue  # 末档不补齐
         if cf_flags.get(id(node)) and cf_used >= max_cf:
             continue
-        final.append({"node": node, "latency_ms": item["latency_ms"], "speed_bps": item["speed_bps"],
-                      "region": item.get("region"), "real": True, "china_score": scores.get(id(node), 0)})
+        final.append({"node": node, "latency_ms": item["latency_ms"], "speed_bps": None,
+                      "region": item.get("region"), "real": True, "china_score": scores.get(id(node), 0),
+                      "openai_ok": True, "ai_pass": item.get("ai_pass", 0), "ai_total": item.get("ai_total", 0),
+                      "ai_detail": item.get("ai_detail") or {}})
         used.add(id(node))
         if cf_flags.get(id(node)):
             cf_used += 1
 
-    # 7. 质量闸门：存活太少、或本轮真实测速通过数过低（测速异常 / 回退纯 TCP）时，不覆盖上一次结果
+    # 7. 质量闸门：入选太少、或本轮 AI 纯净节点（延迟 204 + OpenAI 必检通过）过少（检测异常）时，
+    #    不覆盖上一次结果
     min_alive = int(settings.get("min_alive", 30))
     if len(final) < min_alive and os.path.exists(all_path):
-        print("[gate] alive={} < min_alive={}, keep previous dist untouched".format(len(final), min_alive))
+        print("[gate] output={} < min_alive={}, keep previous dist untouched".format(len(final), min_alive))
         return 0
-    min_speed_ok = int(settings.get("min_speed_ok", 300))
-    if len(real) < min_speed_ok and os.path.exists(all_path):
-        print("[gate] speed_ok={} < min_speed_ok={}, keep previous dist untouched".format(len(real), min_speed_ok))
+    min_pure_ok = int(settings.get("min_pure_ok", 10))
+    if len(real) < min_pure_ok and os.path.exists(all_path):
+        print("[gate] pure_ok={} < min_pure_ok={}, keep previous dist untouched".format(len(real), min_pure_ok))
         return 0
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     proto_counts = Counter(item["node"]["protocol"] for item in final)
+    region_counts = Counter((item.get("region") or "??") for item in final)
+    ai_hist = Counter(int(item.get("ai_pass") or 0) for item in final)
+    ai_total = int(final[0].get("ai_total") or 0) if final else 0
     stats = {
         "updated_at": now,
         "elapsed_s": round(time.monotonic() - started, 1),
@@ -334,7 +336,14 @@ def run():
         "alive": len(alive),
         "speed_tested": speed_tested,
         "speed_ok": len(real),
+        "pure_ok": len(real),
+        "openai_ok": len(real),
+        "ai_total": ai_total,
         "output": len(final),
+        "asia_output": sum(1 for item in final if purity.asia_tier(item.get("region")) < 2),
+        "preferred_asia_output": sum(1 for item in final if purity.asia_tier(item.get("region")) == 0),
+        "by_region": {k: v for k, v in region_counts.most_common()},
+        "ai_histogram": {str(k): ai_hist.get(k, 0) for k in range(0, ai_total + 1)} if ai_total else {},
         "china_high": sum(1 for item in final if item.get("china_score", 0) >= 50),
         "cf_entry": cf_used,
         "real_non_cf": sum(1 for item in final if item.get("real") and not cf_flags.get(id(item["node"]))),
@@ -346,8 +355,13 @@ def run():
                 "host": item["node"]["host"],
                 "port": item["node"]["port"],
                 "latency_ms": item["latency_ms"],
-                "speed_kbps": round(item["speed_bps"] / 1024.0, 1) if item["speed_bps"] is not None else None,
+                "speed_kbps": None,
                 "region": item.get("region"),
+                "asia_tier": purity.asia_tier(item.get("region")),
+                "openai_ok": bool(item.get("openai_ok")),
+                "ai_pass": item.get("ai_pass", 0),
+                "ai_total": item.get("ai_total", 0),
+                "ai_detail": item.get("ai_detail") or {},
                 "china_score": item.get("china_score", 0),
             }
             for item in final[:20]
@@ -362,9 +376,9 @@ def run():
         fh.write(readme)
 
     print(
-        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} speed_ok={} output={} in {}s".format(
-            raw_lines, len(parsed), len(unique), invalid, unsupported, len(alive), len(real), len(final),
-            stats["elapsed_s"],
+        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} tested={} pure_ok={} output={} asia={} in {}s".format(
+            raw_lines, len(parsed), len(unique), invalid, unsupported, len(alive), speed_tested, len(real),
+            len(final), stats["asia_output"], stats["elapsed_s"],
         )
     )
     return 0

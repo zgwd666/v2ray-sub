@@ -3,8 +3,8 @@
   "branch": "main",
   "max_output": 200,
   "max_cf": 150,
-  "min_alive": 30,
-  "min_speed_ok": 300,
+  "min_alive": 10,
+  "min_pure_ok": 10,
   "fetch": {
     "timeout": 20,
     "retries": 1,
@@ -25,11 +25,19 @@
     "base_port": 21000,
     "concurrency": 32,
     "latency_timeout": 6,
-    "speed_timeout": 8,
     "latency_url": "https://www.gstatic.com/generate_204",
-    "speed_url": "http://cachefly.cachefly.net/10mb.test",
-    "min_speed_bytes": 100000,
     "region_url": "https://www.cloudflare.com/cdn-cgi/trace",
-    "region_timeout": 5
+    "region_timeout": 5,
+    "ai_timeout": 7,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "ai_checks": [
+      {"name": "openai", "url": "https://api.openai.com/compliance/cookie_requirements", "accept": [200], "required": true},
+      {"name": "claude", "url": "https://claude.ai/", "accept": [200, 301, 302, 303, 307, 308], "reject_redirect": ["unavailable-in-region"]},
+      {"name": "gemini", "url": "https://gemini.google.com/", "accept": [200, 301, 302, 303, 307, 308]},
+      {"name": "aistudio", "url": "https://aistudio.google.com/", "accept": [200, 301, 302, 303, 307, 308]},
+      {"name": "grok", "url": "https://grok.com/", "accept": [200, 301, 302, 303, 307, 308]},
+      {"name": "copilot", "url": "https://copilot.microsoft.com/", "accept": [200, 301, 302, 303, 307, 308]},
+      {"name": "anthropic", "url": "https://api.anthropic.com/v1/messages", "accept": [200, 401, 404, 405]}
+    ]
   }
 }

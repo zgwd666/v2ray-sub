@@ -1,7 +1,12 @@
-"""基于 sing-box 的真实延迟与下载速度测试。
+"""基于 sing-box 的真实延迟、出口地区与 AI 纯净度检测。
 
 把候选节点转换成 sing-box 出站配置，按批次在本机启动 sing-box（每个节点一个本地
-SOCKS 端口），再用 curl 经对应端口访问测速地址，得到真实延迟（毫秒）和下载速度（字节/秒）。
+SOCKS 端口），再用 curl 经对应端口：
+  1. 访问 gstatic generate_204 得到真实延迟（毫秒），不通直接淘汰；
+  2. 访问 Cloudflare trace 得到出口地区（loc=XX）；
+  3. 访问 AI 服务检测地址：必检项（OpenAI/ChatGPT）全部通过才算“AI 纯净”，
+     Claude / Gemini / Grok / Copilot / Anthropic 等作为加分项，通过越多越纯。
+不再测下载速度。
 """
 import base64
 import concurrent.futures
@@ -24,7 +29,6 @@ SS_METHODS = {
 }
 UTLS_FP = {"chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"}
 DEFAULT_LATENCY_URL = "https://www.gstatic.com/generate_204"
-DEFAULT_SPEED_URL = "https://speed.cloudflare.com/__down?bytes=10000000"
 DEFAULT_REGION_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
 
@@ -288,21 +292,37 @@ def _test_latency(port, cfg, timeout):
     return None
 
 
-def _test_speed(port, cfg, timeout):
-    url = cfg.get("speed_url") or DEFAULT_SPEED_URL
-    out = _curl(["-o", os.devnull, "-k", "-x", "socks5h://127.0.0.1:%d" % port,
-                 "--max-time", str(timeout),
-                 "-w", "%{http_code} %{speed_download} %{size_download}", url], timeout + 5)
-    parts = out.split()
-    if len(parts) == 3 and parts[0] in ("200", "206"):
-        try:
-            speed = float(parts[1])
-            size = float(parts[2])
-        except ValueError:
-            return None
-        if size >= float(cfg.get("min_speed_bytes", 100000)):
-            return int(speed)
-    return None
+def _curl_status(port, url, timeout, ua=""):
+    """经节点请求 URL，返回 (HTTP 状态码, 重定向目标)。"""
+    args = ["-sS", "-k", "-o", os.devnull, "-x", "socks5h://127.0.0.1:%d" % port,
+            "--connect-timeout", str(timeout), "--max-time", str(timeout),
+            "-w", "%{http_code} %{redirect_url}"]
+    if ua:
+        args = ["-A", ua] + args
+    out = _curl(args + [url], timeout + 5)
+    parts = out.split(" ", 1)
+    code = parts[0].strip() if parts else ""
+    redirect = parts[1].strip() if len(parts) > 1 else ""
+    return code, redirect
+
+
+def _ai_check(port, check, cfg):
+    """经节点访问一个 AI 服务检测地址，返回 (是否通过, 状态码)。
+
+    必检项（required，OpenAI）失败时重试一次，避免偶发超时把纯净节点误杀；
+    可选加分项只请求一次。
+    """
+    timeout = float(cfg.get("ai_timeout", 7))
+    ua = cfg.get("user_agent") or ""
+    accept = {str(c) for c in (check.get("accept") or [200])}
+    reject = [str(s).lower() for s in (check.get("reject_redirect") or [])]
+    attempts = 2 if check.get("required") else 1
+    code = ""
+    for _ in range(attempts):
+        code, redirect = _curl_status(port, check["url"], timeout, ua)
+        if code in accept and not any(bad in redirect.lower() for bad in reject):
+            return True, code
+    return False, code
 
 
 def _test_region(port, cfg, timeout):
@@ -320,11 +340,13 @@ def _test_region(port, cfg, timeout):
 
 
 def _run_one(exe, batch, alloc, cfg, workdir, results, log):
-    """测一批节点；sing-box 起不来就二分拆批，定位到具体的问题节点。"""
+    """测一批节点：延迟（204）→ 出口地区 + 必检 AI（OpenAI）→ 其余 AI 服务纯净度。"""
     workers = int(cfg.get("concurrency", 32))
     lat_t = float(cfg.get("latency_timeout", 6))
-    spd_t = float(cfg.get("speed_timeout", 8))
     reg_t = float(cfg.get("region_timeout", 5))
+    checks = list(cfg.get("ai_checks") or [])
+    required = [c for c in checks if c.get("required")]
+    optional = [c for c in checks if not c.get("required")]
     base_port = alloc[0]
     alloc[0] += len(batch) + 2
     proc, err = _start_batch(exe, batch, base_port, workdir)
@@ -346,17 +368,12 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
                     lat[j] = fut.result()
                 except Exception:
                     lat[j] = None
-            spd_futs = {pool.submit(_test_speed, base_port + j, cfg, spd_t): j
-                        for j, v in lat.items() if v is not None}
-            spd = {}
-            for fut in concurrent.futures.as_completed(spd_futs):
-                j = spd_futs[fut]
-                try:
-                    spd[j] = fut.result()
-                except Exception:
-                    spd[j] = None
-            passed = [j for j, v in lat.items() if v is not None and spd.get(j) is not None]
-            reg_futs = {pool.submit(_test_region, base_port + j, cfg, reg_t): j for j in passed}
+            cand = [j for j in sorted(lat) if lat[j] is not None]
+            # 出口地区与必检 AI（OpenAI）并行请求
+            reg_futs = {pool.submit(_test_region, base_port + j, cfg, reg_t): j for j in cand}
+            req_futs = {}
+            for j in cand:
+                req_futs[j] = [pool.submit(_ai_check, base_port + j, chk, cfg) for chk in required]
             reg = {}
             for fut in concurrent.futures.as_completed(reg_futs):
                 j = reg_futs[fut]
@@ -364,15 +381,50 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
                     reg[j] = fut.result()
                 except Exception:
                     reg[j] = None
-        for j, v in lat.items():
-            if v is None:
-                continue
-            speed = spd.get(j)
-            if speed is None:
-                continue  # 延迟能通但下载测速失败（如只放行白名单域名），不算实测通过
+            req_ok = {}
+            for j in cand:
+                ok = True
+                for fut in req_futs[j]:
+                    try:
+                        passed_ai, _code = fut.result()
+                    except Exception:
+                        passed_ai = False
+                    if not passed_ai:
+                        ok = False
+                req_ok[j] = ok
+
+            # 其余 AI 服务只在必检通过后测；每个节点内顺序请求，节点之间并发
+            def run_optional(j):
+                detail = {}
+                for chk in optional:
+                    try:
+                        passed_ai, _code = _ai_check(base_port + j, chk, cfg)
+                    except Exception:
+                        passed_ai = False
+                    detail[chk.get("name", "ai")] = passed_ai
+                return detail
+
+            opt_detail = {}
+            elig = [j for j in cand if req_ok.get(j)]
+            if elig and optional:
+                futs = {pool.submit(run_optional, j): j for j in elig}
+                for fut in concurrent.futures.as_completed(futs):
+                    j = futs[fut]
+                    try:
+                        opt_detail[j] = fut.result()
+                    except Exception:
+                        opt_detail[j] = {}
+        for j in cand:
+            if not req_ok.get(j):
+                continue  # 必检（ChatGPT/OpenAI）不通，不算纯净节点
+            detail = dict(opt_detail.get(j) or {})
+            for chk in required:
+                detail[chk.get("name", "ai")] = True
             item = batch[j]
             results.append({"node": item["node"], "tcp_ms": item["tcp_ms"],
-                            "latency_ms": v, "speed_bps": speed, "region": reg.get(j)})
+                            "latency_ms": lat[j], "speed_bps": None, "region": reg.get(j),
+                            "openai_ok": True, "ai_pass": sum(1 for v in detail.values() if v),
+                            "ai_total": len(checks), "ai_detail": detail})
     finally:
         try:
             proc.kill()
@@ -390,9 +442,11 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
 def run(nodes, cfg=None, log=_log):
     """nodes: [(node, tcp_ms), ...] 按 TCP 延迟排好序的候选。
 
-    返回 (results, skipped)：results 为 [{"node","tcp_ms","latency_ms","speed_bps","region"}]，
+    返回 (results, skipped)：results 为
+    [{"node","tcp_ms","latency_ms","speed_bps","region","openai_ok","ai_pass","ai_total","ai_detail"}]，
     region 是出口 IP 的国家/地区代码（如 "US"、"JP"，查不到为 None）；
-    skipped 是无法转换成 sing-box 出站而跳过的节点数。
+    openai_ok=True 表示必检 AI（OpenAI/ChatGPT）通过；ai_pass / ai_total 是所有 AI 检测的通过数 / 总数；
+    speed_bps 固定为 None（不再测下载速度）；skipped 是无法转换成 sing-box 出站而跳过的节点数。
     """
     cfg = cfg or {}
     exe = _find_exe(cfg)
@@ -441,6 +495,7 @@ if __name__ == "__main__":
     res, skipped = run(nodes)
     print("tested ok:", len(res), "skipped:", skipped)
     for r in res:
-        sys.stdout.buffer.write(("  %-8s %6d ms  %8.1f KB/s  %s" % (
-            r["node"]["protocol"], r["latency_ms"], r["speed_bps"] / 1024.0,
-            (r["node"].get("name") or r["node"]["host"])[:40])).encode("utf-8") + b"\n")
+        sys.stdout.buffer.write(("  %-8s %6d ms  %-2s AI %d/%d  %s" % (
+            r["node"]["protocol"], r["latency_ms"], r.get("region") or "--",
+            r.get("ai_pass", 0), r.get("ai_total", 0),
+            (r["node"].get("name") or r["node"]["host"])[:40])).encode("utf-8", "replace") + b"\n")
