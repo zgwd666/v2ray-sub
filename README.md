@@ -20,44 +20,44 @@
 
 ## 当前状态
 
-- 最后更新：2026-12-31T23:23:56Z
+- 最后更新：2027-01-01T05:18:11Z
 - 输出节点：200 条（上限 200）
-- 存活率：12025 / 16806（71.6%）
-- 真实测速：选取 5000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 2131 个
+- 存活率：12370 / 17013（72.7%）
+- 真实测速：选取 5000 个节点经 sing-box 实测（真实延迟 + 下载速度均通过），通过 2110 个
 - 订阅源：15 个，成功 15 个
 - 排序优先级（只从云端实测通过的节点里选，数量上限 200 条）：非 Cloudflare 在前；来源分层 t.me/ 与 @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 不收录；再按端口档 443/8443/8080/2053 > 其余标准端口 > 末档，再按国内可用性打分（域名入口、grpc/ws、443/8443、vless 等）降序，再 vless 先于 vmess、非裸 tcp 先于裸 tcp，最后才按实测延迟/速度。末档端口（1270、52014、>=10000）与 TCP 可达节点都不用于补齐；Cloudflare 入口最多 150 条（本次 0 条，实测统计见 src/china.py 与 src/main.py 的 source_tier）。
 
 | 协议 | 节点数 |
 | --- | --- |
-| vmess | 2 |
-| vless | 188 |
-| trojan | 6 |
-| ss | 4 |
+| vmess | 1 |
+| vless | 192 |
+| trojan | 4 |
+| ss | 3 |
 
 ## 延迟低、速度快的 20 个节点
 
 | # | 名称 | 地区 | 协议 | 地址 | 延迟 | 下载速度 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 🌀 CYBERPORTAL / White Keys #1063 t.me/r… | 🇨🇦 加拿大 | vless | aws21-d83b.ir-learn.com:443 | 149 ms | 27.41 MB/s |
-| 2 | 🇳🇱 Нидерланды #14 t.me/rjsxrd | 🇩🇪 德国 | vless | ger.xatabvpn.cc:8443 | 539 ms | 0.14 MB/s |
-| 3 | AetrisVPN White list ┃ ✅ SNI: www.googl… | 🇳🇱 荷兰 | vless | panel.eblisnet.ir:8080 | 744 ms | 5.48 MB/s |
-| 4 | Бесплатный VPN tg:VLESSFORU 🇸🇪 t.me/rjs… | 🇸🇪 瑞典 | vless | app2.mdstm.com:443 | 1080 ms | 5.58 MB/s |
-| 5 | Бесплатный VPN tg:VLESSFORU 🇫🇮 t.me/rjs… | 🇫🇮 芬兰 | vless | fi-341-alge.tunel-to-russia.site:443 | 2817 ms | 6.30 MB/s |
-| 6 | Бесплатный VPN tg:VLESSFORU 🇸🇪 t.me/rjs… | 🇸🇪 瑞典 | vless | block.krepmet.top:443 | 1188 ms | 1.47 MB/s |
-| 7 | Бесплатный VPN tg:VLESSFORU 🇵🇱 t.me/rjs… | 🇵🇱 波兰 | vless | raskur.stroy-comp.site:443 | 1023 ms | 0.27 MB/s |
-| 8 | 10 🇵🇱 🆓ProxyNova♥️ t.me/rjsxrd | 🇫🇷 法国 | vless | jkqlsq.store-mkqls.wiki:443 | 3695 ms | 1.89 MB/s |
-| 9 | Бесплатный VPN tg:VLESSFORU 🇫🇮 t.me/rjs… | 🇫🇮 芬兰 | vless | home.xatabvpn.cc:443 | 1916 ms | 0.20 MB/s |
-| 10 | 美国3/@ripaojiedian | 🇺🇸 美国 | vless | 172.233.137.94:443 | 333 ms | 12.45 MB/s |
-| 11 | 美国2/@ripaojiedian | 🇺🇸 美国 | vless | 172.235.50.209:443 | 333 ms | 10.72 MB/s |
-| 12 | 美国/@ripaojiedian | 🇺🇸 美国 | vless | 172.235.51.71:443 | 415 ms | 12.33 MB/s |
-| 13 | [428ms Швейцария CH 🇨🇭 @vlesstrojan] [u… | 🇬🇧 英国 | vless | 51.24.252.205:443 | 395 ms | 9.81 MB/s |
-| 14 | 美国1/@ripaojiedian | 🇺🇸 美国 | vless | 172.235.58.87:443 | 417 ms | 10.71 MB/s |
-| 15 | [293ms Эстония EE 🇪🇪 @vlesstrojan] [unv… | 🇮🇹 意大利 | vless | 82.118.16.187:443 | 497 ms | 6.79 MB/s |
-| 16 | 1888 / 🇫🇷 France / 🏳️ SNI-Yandex / VLES… | 🇫🇷 法国 | vless | 161.97.160.224:443 | 586 ms | 5.42 MB/s |
-| 17 | Бесплатный VPN tg:VLESSFORU 🇷🇺 t.me/rjs… | 🇷🇺 俄罗斯 | vless | 193.233.89.39:443 | 670 ms | 5.56 MB/s |
-| 18 | 🇺🇸 США #145 t.me/rjsxrd | 🇺🇸 美国 | vless | 216.167.116.99:8443 | 352 ms | 12.70 MB/s |
-| 19 | 🇫🇷 [VL] Франция #522 / РосТуннель t.me/… | 🇫🇷 法国 | vless | 172.99.189.151:8443 | 530 ms | 7.28 MB/s |
-| 20 | 🇳🇱 Нидерланды #15 t.me/rjsxrd | 🇩🇪 德国 | vless | 213.189.9.208:8443 | 806 ms | 0.61 MB/s |
+| 1 | 🇹🇯 [VL] Таджикистан #5311 / РосТуннель … | 🇩🇪 德国 | vless | ger.xatabvpn.cc:8443 | 660 ms | 6.70 MB/s |
+| 2 | 美国_0101051859 t.me/rjsxrd | 🇺🇸 美国 | vless | adheres-scruple.quick-cdn.net:443 | 257 ms | 12.27 MB/s |
+| 3 | 美国_0101052537 t.me/rjsxrd | 🇺🇸 美国 | vless | wryly-messiest.video-streams.org:443 | 306 ms | 15.36 MB/s |
+| 4 | Бесплатный VPN tg:VLESSFORU 🇩🇪 t.me/rjs… | 🇩🇪 德国 | vless | hl-api-01.cloudpeak.hosting:443 | 614 ms | 7.38 MB/s |
+| 5 | Бесплатный VPN tg:VLESSFORU 🇫🇮 t.me/rjs… | 🇫🇮 芬兰 | vless | hl-api-04.please-ne-bante.site:443 | 576 ms | 7.12 MB/s |
+| 6 | Бесплатный VPN tg:VLESSFORU 🇷🇴 t.me/rjs… | 🇷🇴 罗马尼亚 | vless | hl-api-02.cloudpeak.hosting:443 | 686 ms | 5.70 MB/s |
+| 7 | 🇸🇪 Sweden / [*CIDR] VK t.me/rjsxrd | 🇸🇪 瑞典 | vless | app2.mdstm.com:443 | 626 ms | 2.75 MB/s |
+| 8 | 🇵🇱 [VL] Польша #5686 / РосТуннель t.me/… | 🇵🇱 波兰 | vless | raskur.stroy-comp.site:443 | 1006 ms | 2.03 MB/s |
+| 9 | 🇭🇰 [VL] Гонконг #3818 / РосТуннель t.me… | 🇸🇪 瑞典 | vless | block.krepmet.top:443 | 896 ms | 0.73 MB/s |
+| 10 | AetrisVPN White list ┃ ✅ SNI: www.micro… | 🇺🇸 美国 | vless | webdisk.jaggyslawa.org:443 | 1518 ms | 0.64 MB/s |
+| 11 | 🇺🇸 [VL] США #232 / РосТуннель t.me/rjsx… | 🇺🇸 美国 | vless | webdisk.jaggyslawa.org:443 | 1526 ms | 0.64 MB/s |
+| 12 | 🇬🇧 [VL] Великобритания #501 / РосТуннел… | 🇺🇸 美国 | vless | xray1-direct-mci1-fs-ce.freesocks.work:443 | 210 ms | 16.34 MB/s |
+| 13 | 美国_0101055370 t.me/rjsxrd | 🇺🇸 美国 | vless | hostelers-vocatives.freevideochats.org:443 | 248 ms | 10.77 MB/s |
+| 14 | Бесплатный VPN tg:VLESSFORU 🇳🇱 t.me/rjs… | 🇳🇱 荷兰 | vless | nl02.oasisv.su:443 | 482 ms | 6.20 MB/s |
+| 15 | AetrisVPN White list ┃ ✅ SNI: storage.y… | 🇪🇸 西班牙 | vless | de.axolab.org:443 | 5404 ms | 8.52 MB/s |
+| 16 | 🇸🇪 Sweden [*CIDR] VK t.me/rjsxrd | 🇸🇪 瑞典 | vless | app2.mdstm.com:443 | 623 ms | 6.14 MB/s |
+| 17 | Бесплатный VPN tg:VLESSFORU 🇷🇺 t.me/rjs… | 🇩🇪 德国 | vless | ru-royale-2.eurocast.work:443 | 691 ms | 5.22 MB/s |
+| 18 | 🇬🇷 [VL] Греция #1144 / РосТуннель t.me/… | 🇺🇸 美国 | vless | 04535dt.us8.h1clayd.click:443 | 1214 ms | 3.96 MB/s |
+| 19 | Бесплатный VPN tg:VLESSFORU 🇷🇺 t.me/rjs… | 🇵🇱 波兰 | vless | raskur.stroy-comp.site:443 | 1142 ms | 1.99 MB/s |
+| 20 | LTE/5G Все операторы 🇪🇺 t.me/rjsxrd | 🇳🇱 荷兰 | vless | 81.163.22.118:443 | 1872 ms | 6.36 MB/s |
 
 ## 配置
 
