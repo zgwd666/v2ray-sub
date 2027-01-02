@@ -33,6 +33,7 @@ jobs:
           sing-box version
 
       - name: Install Python dependencies
+        continue-on-error: true
         run: pip install -r requirements.txt
 
       - name: Run aggregator

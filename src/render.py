@@ -176,7 +176,7 @@ def render_readme(stats, settings):
     out.append("# v2ray-sub")
     out.append("")
     out.append("自动聚合公开 V2ray 订阅源：抓取 → 解码 → 解析 → 去重 → TCP 初筛 → sing-box 真实检测"
-               "（延迟 + 出口地区 + ChatGPT 等 AI 可用性）→ 国内可用优先、亚洲纯净节点优先排序截断。"
+               "（延迟 + 出口地区 + ChatGPT 等 AI 可用性）→ 国内三网 tcping 可达、国内可用、AI 纯净度、延迟、亚洲排序截断。"
                "每 6 小时由 GitHub Actions 自动更新，无需人工干预。")
     out.append("")
     out.append("> 本项目只聚合公开分享的节点链接，不托管、不运营任何节点。公开免费节点安全性未知，"
@@ -230,15 +230,15 @@ def render_readme(stats, settings):
         dom_line = "- 国内可达：探测 {} 条，三网/两网/单网/不通 = {}/{}/{}/{}".format(
             dom.get("probed", 0), bt.get("3", 0), bt.get("2", 0), bt.get("1", 0), bt.get("0", 0))
         if dom.get("candidates", 0) > 0 and dom.get("with_result", 0) == 0:
-            dom_line += "（本轮未取得 itdog.cn 数据：{} 条候选均未探测成功，全部按未探测处理，排序退回原规则）".format(
+            dom_line += "（本轮未取得 api.hk0.cc 数据：{} 条候选均未探测成功，全部按未探测处理，排序退回原规则）".format(
                 dom.get("candidates", 0))
-        dom_line += "；口径为 itdog.cn 对节点入口 host:port 的 TCP 握手可达性，不等于完整代理可用"
+        dom_line += "；口径为 api.hk0.cc 的国内电信/联通/移动节点对节点入口 host:port 的 TCP 握手可达性与延迟，不等于完整代理可用"
         out.append(dom_line)
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     out.append("- 排序优先级（只从云端实测通过的节点里选，数量上限 {max_out} 条）："
-               "⓪ 国内三网 tcping 可达优先（itdog.cn，数据为入口 host:port 握手可达，不等于完整代理可用）："
-               "三网全通 > 两网 > 单网 > 未探测（含 itdog 不可用）> 探测了但三网全不通，只调整先后不剔除；"
+               "⓪ 国内三网 tcping 可达优先（api.hk0.cc，数据为入口 host:port 握手可达，不等于完整代理可用）："
+               "三网全通 > 两网 > 单网 > 未探测（含接口不可用）> 探测了但三网全不通，只调整先后不剔除；"
                "① 非 Cloudflare 入口在前（CF 入口国内真代理成功率约 0.9%）；"
                "② 国内可用性综合分降序：域名入口 +30、非 CF +30、grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25，"
                "t.me/ 与 @ripaojiedian 高置信来源再加 40（依据多轮国内真代理复核：域名入口命中 26.3% 对纯 IP 4.1%，t.me/ 来源 33/66 对其余来源 3/55）；"
@@ -276,7 +276,7 @@ def render_readme(stats, settings):
     out.append("")
     out.append("- 国内多线 HTTP 延迟 / 下载速率：当前只做 TCP 握手可达性，不含完整代理握手与出口验证。")
     out.append("- 国内探针真实代理回归：用 sing-box 在国内机器上端到端复核，持续校准国内可用性权重。")
-    out.append("- itdog 新版接口免验证码探测：在完成人机验证 / token 引擎之前，云端无法直接拨测，探测失败时自动退回原排序。")
+    out.append("- 国内探测备用 provider：当前使用 api.hk0.cc（免费无鉴权，QPS 10）；若其限流或改协议会自动 fail-open 退回原排序，后续可加备用数据源。")
     out.append("- 节点名中加入国内三网标记与更多 AI 服务（如 Perplexity、Meta AI）检测。")
     out.append("")
     out.append("## 配置")

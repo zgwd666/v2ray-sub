@@ -319,10 +319,10 @@ def run():
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
-        # 5.5 国内三网 tcping 可达性（itdog.cn）：只探当前排序前 take 条候选（host:port 去重），
-        #     不探 5000 条送测池。口径是“国内电信/联通/移动能否与节点入口 host:port 完成 TCP
-        #     握手”，不等于完整代理可用，更不等于国内能直接打开 ChatGPT。
-        #     fail-open：探测失败/服务不可用（如 itdog 要求人机验证）时所有 cn_tier=None，
+        # 5.5 国内三网 tcping 可达性（api.hk0.cc，免费无鉴权 tcping 接口）：只探当前排序前 take 条
+        #     候选（host:port 去重），不探 5000 条送测池。口径是“国内电信/联通/移动节点能否与节点入口
+        #     host:port 完成 TCP 握手”，不等于完整代理可用，更不等于国内能直接打开 ChatGPT。
+        #     fail-open：探测失败/接口限流或改协议/缺依赖时所有 cn_tier=None，
         #     排序键退化为 (3, _final_tier_key(...))，与改动前完全一致。
         if dom_cfg.get("enabled", True) and real:
             take = max(0, int(dom_cfg.get("take", 400)))
@@ -407,7 +407,7 @@ def run():
     region_counts = Counter((item.get("region") or "??") for item in final)
     ai_hist = Counter(int(item.get("ai_pass") or 0) for item in final)
     ai_total = int(final[0].get("ai_total") or 0) if final else 0
-    # 国内三网 tcping 统计（口径：itdog 入口 host:port TCP 握手，不是完整代理可用）
+    # 国内三网 tcping 统计（口径：api.hk0.cc 探测入口 host:port 的 TCP 握手，不是完整代理可用）
     dom_out_tiers = Counter("unknown" if item.get("cn_tier") is None else str(item.get("cn_tier"))
                             for item in final)
     dom_carriers_hit = {c: 0 for c in domestic.CARRIERS}
