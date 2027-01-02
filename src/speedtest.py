@@ -339,7 +339,7 @@ def _test_region(port, cfg, timeout):
     return None
 
 
-def _run_one(exe, batch, alloc, cfg, workdir, results, log):
+def _run_one(exe, batch, alloc, cfg, workdir, results, log, counters=None):
     """测一批节点：延迟（204）→ 出口地区 + 必检 AI（OpenAI）→ 其余 AI 服务纯净度。"""
     workers = int(cfg.get("concurrency", 32))
     lat_t = float(cfg.get("latency_timeout", 6))
@@ -355,8 +355,8 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
             log("[speed] skip %.60s (%s)" % (batch[0]["node"].get("name") or batch[0]["node"]["host"], err))
             return
         mid = len(batch) // 2
-        _run_one(exe, batch[:mid], alloc, cfg, workdir, results, log)
-        _run_one(exe, batch[mid:], alloc, cfg, workdir, results, log)
+        _run_one(exe, batch[:mid], alloc, cfg, workdir, results, log, counters)
+        _run_one(exe, batch[mid:], alloc, cfg, workdir, results, log, counters)
         return
     try:
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
@@ -369,6 +369,8 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
                 except Exception:
                     lat[j] = None
             cand = [j for j in sorted(lat) if lat[j] is not None]
+            if counters is not None:
+                counters["latency_ok"] += len(cand)
             # 出口地区与必检 AI（OpenAI）并行请求
             reg_futs = {pool.submit(_test_region, base_port + j, cfg, reg_t): j for j in cand}
             req_futs = {}
@@ -406,6 +408,8 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
 
             opt_detail = {}
             elig = [j for j in cand if req_ok.get(j)]
+            if counters is not None:
+                counters["ai_ok"] += len(elig)
             if elig and optional:
                 futs = {pool.submit(run_optional, j): j for j in elig}
                 for fut in concurrent.futures.as_completed(futs):
@@ -442,13 +446,16 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log):
 def run(nodes, cfg=None, log=_log):
     """nodes: [(node, tcp_ms), ...] 按 TCP 延迟排好序的候选。
 
-    返回 (results, skipped)：results 为
+    返回 (results, skipped, counters)：results 为
     [{"node","tcp_ms","latency_ms","speed_bps","region","openai_ok","ai_pass","ai_total","ai_detail"}]，
     region 是出口 IP 的国家/地区代码（如 "US"、"JP"，查不到为 None）；
     openai_ok=True 表示必检 AI（OpenAI/ChatGPT）通过；ai_pass / ai_total 是所有 AI 检测的通过数 / 总数；
-    speed_bps 固定为 None（不再测下载速度）；skipped 是无法转换成 sing-box 出站而跳过的节点数。
+    speed_bps 固定为 None（不再测下载速度）；skipped 是无法转换成 sing-box 出站而跳过的节点数；
+    counters 是 {"latency_ok": 延迟 204 通过的节点数, "ai_ok": 其中必检 AI 也通过的节点数}，
+    用于把“延迟失败”和“AI 检测失败”分开统计。
     """
     cfg = cfg or {}
+    counters = {"latency_ok": 0, "ai_ok": 0}
     exe = _find_exe(cfg)
     batch_size = max(1, int(cfg.get("batch", 60)))
     prepared = []
@@ -467,11 +474,11 @@ def run(nodes, cfg=None, log=_log):
     batches = [prepared[i:i + batch_size] for i in range(0, len(prepared), batch_size)]
     try:
         for bi, batch in enumerate(batches):
-            _run_one(exe, batch, alloc, cfg, workdir, results, log)
+            _run_one(exe, batch, alloc, cfg, workdir, results, log, counters)
             log("[speed] batch %d/%d done, ok=%d" % (bi + 1, len(batches), len(results)))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
-    return results, skipped
+    return results, skipped, counters
 
 
 if __name__ == "__main__":
@@ -492,7 +499,7 @@ if __name__ == "__main__":
         if n is not None:
             nodes.append((n, 0))
     print("parsed nodes:", len(nodes))
-    res, skipped = run(nodes)
+    res, skipped, _counters = run(nodes)
     print("tested ok:", len(res), "skipped:", skipped)
     for r in res:
         sys.stdout.buffer.write(("  %-8s %6d ms  %-2s AI %d/%d  %s" % (

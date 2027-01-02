@@ -234,7 +234,7 @@ def render_readme(stats, settings):
                "④ 实测延迟越低越靠前；"
                "⑤ 亚洲分档：日本/新加坡/韩国/台湾 > 其余亚洲 > 非亚洲（出口地区取 Cloudflare trace 的 loc，前三项都相同时才生效）；"
                "⑥ 同分细化：端口档（443/8443/8080/2053 > 其余标准端口 > 末档）→ vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp。"
-               "不检测下载速度；末档端口（1270、52014、>=10000）、@HardVpn_robot 与 TCP 可达节点都不用于补齐；"
+               "不检测下载速度；末档端口（1270、52014、>=10000）整条不收录、@HardVpn_robot 剔除、TCP 可达节点不用于补齐；"
                "Cloudflare 入口最多 {max_cf} 条（本次 {cf} 条）。".format(
                    max_out=max_out, max_cf=settings.get("max_cf", 150), cf=stats.get("cf_entry", 0)))
     out.append("")

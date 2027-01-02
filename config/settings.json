@@ -3,6 +3,7 @@
   "branch": "main",
   "max_output": 200,
   "max_cf": 150,
+  "max_latency_ms": 2500,
   "min_alive": 10,
   "min_pure_ok": 10,
   "fetch": {
@@ -32,7 +33,7 @@
     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "ai_checks": [
       {"name": "openai", "url": "https://api.openai.com/compliance/cookie_requirements", "accept": [200], "required": true},
-      {"name": "claude", "url": "https://claude.ai/", "accept": [200, 301, 302, 303, 307, 308, 403], "reject_redirect": ["unavailable-in-region"]},
+      {"name": "claude", "url": "https://claude.ai/", "accept": [200, 301, 302, 303, 307, 308], "reject_redirect": ["unavailable-in-region"]},
       {"name": "gemini", "url": "https://gemini.google.com/", "accept": [200, 301, 302, 303, 307, 308]},
       {"name": "aistudio", "url": "https://aistudio.google.com/", "accept": [200, 301, 302, 303, 307, 308]},
       {"name": "grok", "url": "https://grok.com/", "accept": [200, 301, 302, 303, 307, 308]},

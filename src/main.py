@@ -63,6 +63,11 @@ CN_SOURCE_BONUS = {0: 40}
 # 最终是否亚洲以 sing-box 实测的出口地区为准。
 ASIA_HINT_BOOST = {2: 10, 1: 5, 0: 0}
 
+# 国内可用性综合分只分档参与最终排序（除以该桶宽后取整再降序），避免几十份的分数差
+# 让一个延迟 4 秒、纯净度更低的节点压过几秒内、7/7 的节点；同档内改由 AI 纯净度、
+# 延迟、亚洲等实测项决定。依据仍是多轮真代理复核，但只作为分档信号使用。
+CN_PRIORITY_BUCKET = 20
+
 
 def cn_priority(node, score):
     """国内可用性综合分 = china.score（域名入口、grpc/ws、TLS、8443/443、vless/trojan、非 CF）
@@ -162,9 +167,10 @@ def _final_tier_key(item, cf_flags, scores):
     Cloudflare Actions 在境外机房只能证明节点在境外可用，不能证明国内连得上，所以用多轮
     国内真代理复核验证过的结构特征来排：
     1. 非 Cloudflare 入口在前（CF 入口国内真实代理成功率约 0.9%）；
-    2. 可用性：国内可用性综合分降序（见 cn_priority）= china.score（非 CF +30、域名入口 +30、
+    2. 可用性：国内可用性综合分（见 cn_priority）= china.score（非 CF +30、域名入口 +30、
        grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25）
        + 高置信来源加分（t.me/ 与 @ripaojiedian +40）；纯 IP 入口的 @Raydikalx 节点因此排在后面；
+       按 CN_PRIORITY_BUCKET 分档降序（同一桶内不再细分，交给后面的实测项）；
     3. 纯净度：AI 通过数 ai_pass 降序（OpenAI、Claude、Gemini、AI Studio、Grok、Copilot、
        Anthropic 通过数，OpenAI 必检不过不收录）；
     4. 延迟：实测延迟升序（gstatic generate_204 的 204 往返时间）；
@@ -188,7 +194,7 @@ def _final_tier_key(item, cf_flags, scores):
     latency = item.get("latency_ms")
     lat_key = latency if latency is not None else 10 ** 9
     return (1 if cf_flags.get(id(node)) else 0,
-            -cn_priority(node, scores.get(id(node), 0)),
+            -(cn_priority(node, scores.get(id(node), 0)) // CN_PRIORITY_BUCKET),
             -int(item.get("ai_pass") or 0),
             lat_key,
             purity.asia_tier(item.get("region")),
@@ -284,6 +290,7 @@ def run():
     speed_cfg = settings.get("speed_check", {})
     speed_tested = 0
     speed_skipped = 0
+    speed_counts = {"latency_ok": 0, "ai_ok": 0}
     real = []
     if speed_cfg.get("enabled", True) and alive:
         pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)),
@@ -295,7 +302,7 @@ def run():
             speed_tested, dict(sorted(pool_tiers.items())), dict(sorted(pool_hint.items())),
             sum(1 for pair in pool if cf_flags.get(id(pair[0])))))
         try:
-            real, speed_skipped = speedtest.run(pool, speed_cfg)
+            real, speed_skipped, speed_counts = speedtest.run(pool, speed_cfg)
         except Exception as exc:
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
@@ -317,6 +324,7 @@ def run():
     #    末档端口（1270、52014、>=10000）不补齐（真实代理命中率≈0）；
     #    CF 入口整体设上限 max_cf，不允许占满输出。
     max_cf = int(settings.get("max_cf", 150))
+    max_latency = settings.get("max_latency_ms", 2500)
     final = []
     used = set()
     cf_used = 0
@@ -325,6 +333,8 @@ def run():
         if len(final) >= max_output:
             break
         node = item["node"]
+        if max_latency and item.get("latency_ms") is not None and item["latency_ms"] > max_latency:
+            continue  # 延迟硬上限：实测 2.5 秒以上的节点不进前列（AI 达标也不收）
         if not item.get("openai_ok"):
             continue  # AI 纯净度硬门槛：OpenAI/ChatGPT 不通的节点不输出
         if source_tier(node) == 4:
@@ -371,9 +381,9 @@ def run():
         "checked": checked,
         "alive": len(alive),
         "speed_tested": speed_tested,
-        "speed_ok": len(real),
+        "latency_ok": speed_counts.get("latency_ok", 0),
+        "openai_ok": speed_counts.get("ai_ok", 0),
         "pure_ok": len(real),
-        "openai_ok": len(real),
         "ai_total": ai_total,
         "output": len(final),
         "asia_output": sum(1 for item in final if purity.asia_tier(item.get("region")) < 2),
