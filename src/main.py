@@ -18,6 +18,7 @@ import fetch  # noqa: E402
 import parse  # noqa: E402
 import purity  # noqa: E402
 import render  # noqa: E402
+import source_mgmt  # noqa: E402
 import speedtest  # noqa: E402
 
 
@@ -26,27 +27,41 @@ def load_json(path):
         return json.load(fh)
 
 
-def collect(settings):
-    """并发抓取所有启用的源，返回 [(source, lines, error), ...]。"""
-    cfg = load_json(os.path.join(ROOT, "config", "sources.json"))
-    sources = [s for s in cfg.get("sources", []) if s.get("enabled", True)]
+def collect(settings, sources_doc=None, now_ts=None):
+    """并发抓取所有启用的源 + 到期的自动停用复检源，返回 [(source, lines, error, recheck), ...]。
+
+    手动停用的源（enabled=false 且没有 disabled_reason）不会被复检；自动停用的源
+    每 source_management.recheck_days 天临时抓取一次，用于判断能否恢复。
+    """
+    if sources_doc is None:
+        sources_doc = load_json(os.path.join(ROOT, "config", "sources.json"))
+    if now_ts is None:
+        now_ts = time.time()
+    mgmt_cfg = settings.get("source_management") or {}
+    active = []
+    for src in sources_doc.get("sources", []):
+        if src.get("enabled", True):
+            active.append((src, False))
+        elif source_mgmt.is_recheck_due(src, now_ts, mgmt_cfg):
+            active.append((src, True))
     fetch_cfg = settings.get("fetch", {})
     timeout = float(fetch_cfg.get("timeout", 10))
     retries = int(fetch_cfg.get("retries", 1))
     concurrency = max(1, int(fetch_cfg.get("concurrency", 8)))
 
-    def one(src):
+    def one(pair):
+        src, recheck = pair
         try:
             text = fetch.fetch_source(src["url"], timeout=timeout, retries=retries)
-            return src, fetch.decode_payload(text), None
+            return src, fetch.decode_payload(text), None, recheck
         except Exception as exc:
-            return src, [], str(exc)
+            return src, [], str(exc), recheck
 
     results = []
-    if not sources:
+    if not active:
         return results
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
-        for res in pool.map(one, sources):
+        for res in pool.map(one, active):
             results.append(res)
     return results
 
@@ -215,7 +230,18 @@ def run():
     all_path = os.path.join(dist_dir, "all.txt")
 
     # 1. 抓取 + 解码
-    fetched = collect(settings)
+    run_started_ts = time.time()
+    sources_path = os.path.join(ROOT, "config", "sources.json")
+    history_path = os.path.join(ROOT, "source_history.json")
+    sources_doc = load_json(sources_path)
+    mgmt_cfg = settings.get("source_management") or {}
+    history_doc = source_mgmt.load_history(history_path)
+    fetched = collect(settings, sources_doc, run_started_ts)
+    sources_by_name = {s.get("name"): s for s in sources_doc.get("sources", [])}
+
+    # 每源本轮统计：lines / parsed / unique / alive / tested / latency_ok / pure / final /
+    # domestic_tier3 / fetch_fail（另带 recheck 标记表示这是停用源的到期复检轮）
+    round_stats = {}
 
     # 2. 解析
     parsed = []
@@ -224,12 +250,17 @@ def run():
     unsupported = 0
     sources_ok = 0
     failed_sources = []
-    for src, lines, err in fetched:
+    for src, lines, err, recheck in fetched:
+        name = src.get("name", "?")
+        rec = round_stats.setdefault(name, source_mgmt.blank_stats())
+        rec["recheck"] = bool(recheck)
         if err:
-            failed_sources.append("{}: {}".format(src.get("name", "?"), err))
-            print("[fetch] FAIL {} -> {}".format(src.get("name", "?"), err))
+            rec["fetch_fail"] = 1
+            failed_sources.append("{}: {}".format(name, err))
+            print("[fetch] FAIL {} -> {}{}".format(name, err, " (recheck)" if recheck else ""))
             continue
         sources_ok += 1
+        rec["lines"] = len(lines)
         got = 0
         for line in lines:
             raw_lines += 1
@@ -241,9 +272,12 @@ def run():
             if node is None:
                 invalid += 1
                 continue
+            node["_source"] = name  # 记录节点来源，供每源贡献统计与自动管理使用
             parsed.append(node)
             got += 1
-        print("[fetch] ok   {} -> {} lines, {} parsed".format(src.get("name", "?"), len(lines), got))
+        rec["parsed"] = got
+        print("[fetch] ok   {} -> {} lines, {} parsed{}".format(
+            name, len(lines), got, " (recheck)" if recheck else ""))
 
     # 3. 静态校验 + 去重
     unique = []
@@ -257,6 +291,9 @@ def run():
             continue
         seen.add(key)
         unique.append(node)
+        rec = round_stats.get(node.get("_source"))
+        if rec is not None:
+            rec["unique"] += 1
 
     # 4. TCP 初筛
     tcp_cfg = settings.get("tcp_check", {})
@@ -272,6 +309,10 @@ def run():
         alive.sort(key=lambda item: (item[1], item[0]["port"], item[0]["host"]))
     else:
         alive = [(node, None) for node in unique]
+    for node, _tcp_ms in alive:
+        rec = round_stats.get(node.get("_source"))
+        if rec is not None:
+            rec["alive"] += 1
 
     # 4.5 国内可达性打分：云端在境外，只能按节点特征预估“国内是否更可能连上”。
     # 打分只决定优先级，不改变实测结论；域名入口先解析成 IP 以识别 Cloudflare。
@@ -301,6 +342,10 @@ def run():
         pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)),
                          scores, cf_flags)
         speed_tested = len(pool)
+        for pair in pool:
+            rec = round_stats.get(pair[0].get("_source"))
+            if rec is not None:
+                rec["tested"] += 1
         pool_tiers = Counter(source_tier(pair[0]) for pair in pool)
         pool_hint = Counter(purity.asia_hint(pair[0]) for pair in pool)
         print("[pool] size={} by_source_tier={} asia_hint={} cf={}".format(
@@ -311,6 +356,16 @@ def run():
         except Exception as exc:
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
+        # 每源延迟 204 通过数（speedtest 在 counters 里按 _source 细分，含之后 OpenAI 未通过的节点）
+        for name, count in (speed_counts.get("latency_ok_by_source") or {}).items():
+            rec = round_stats.get(name)
+            if rec is not None:
+                rec["latency_ok"] = int(count)
+        # 每源纯净节点数（延迟 204 + 必检 AI 通过，real 中按 _source 计数）
+        for item in real:
+            rec = round_stats.get(item["node"].get("_source"))
+            if rec is not None:
+                rec["pure"] += 1
         real = rank_real(real)
         # 实测通过的节点按“可用 > 纯净度 > 延迟 > 亚洲”排序（见 _final_tier_key）：
         # 非 CF 在前 > 国内可用性综合分降序（china.score + 高置信来源 +40）> ai_pass 降序 >
@@ -354,6 +409,21 @@ def run():
             sum(1 for t in dom_targets if (dom_map.get(t) or {}).get("cached")),
             dom_known.get(3, 0), dom_known.get(2, 0), dom_known.get(1, 0), dom_known.get(0, 0)))
 
+    # 5.6 到期复检源：本轮已走完整流程拿到实测结果。未达恢复门槛的复检源从 real 中剔除，
+    #     不让它进入本轮输出（源码仍保持停用，由第 7.5 步记录复检失败并重排下次复检时间）。
+    failed_recheck = set()
+    for name, rec in round_stats.items():
+        if not rec.get("recheck"):
+            continue
+        src = sources_by_name.get(name)
+        if src is not None and not source_mgmt.recheck_ok(src, rec, mgmt_cfg):
+            failed_recheck.add(name)
+    if failed_recheck:
+        real = [item for item in real if item["node"].get("_source") not in failed_recheck]
+        for name in failed_recheck:
+            round_stats[name]["pure"] = 0
+        print("[sources] recheck not passed, excluded from output: {}".format(", ".join(sorted(failed_recheck))))
+
     # 6. 选出最终输出：名额全部来自“云端 sing-box 实测通过”的节点（不再用 TCP 可达节点补齐）。
     #    进入 final 前还要满足必检项：AI 纯净度硬门槛 openai_ok=True（经节点访问 OpenAI/ChatGPT
     #    检测地址返回 200），否则不计入。排序按 _final_tier_key：非 CF 在前 > 国内可用性综合分
@@ -390,6 +460,11 @@ def run():
         used.add(id(node))
         if cf_flags.get(id(node)):
             cf_used += 1
+        rec = round_stats.get(node.get("_source"))
+        if rec is not None:
+            rec["final"] += 1
+            if item.get("cn_tier") == 3:
+                rec["domestic_tier3"] += 1
 
     # 7. 质量闸门：入选太少、或本轮 AI 纯净节点（延迟 204 + OpenAI 必检通过）过少（检测异常）时，
     #    不覆盖上一次结果
@@ -402,7 +477,32 @@ def run():
         print("[gate] pure_ok={} < min_pure_ok={}, keep previous dist untouched".format(len(real), min_pure_ok))
         return 0
 
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # 7.5 源自动管理：把本轮各源统计追加到 source_history.json，执行自动停用 / 复检恢复 /
+    #     试用期转正与淘汰，并把结果写回 config/sources.json（由工作流随产出一起提交）。
+    #     质量判定依赖完整一轮的 final / domestic_tier3，所以放在质量闸门之后；闸门拦下的
+    #     异常轮不写历史、不改开关，避免把检测故障误判成源质量下降。
+    round_now = time.time()
+    now = datetime.fromtimestamp(round_now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    source_summary = []
+    try:
+        new_sources_doc, new_history_doc, source_actions = source_mgmt.apply_round(
+            sources_doc, history_doc, round_stats, round_now, mgmt_cfg)
+        source_mgmt.save_sources(sources_path, new_sources_doc)
+        source_mgmt.save_history(history_path, new_history_doc)
+        sources_doc, history_doc = new_sources_doc, new_history_doc
+        source_summary = source_mgmt.build_sources_summary(
+            sources_doc, history_doc, round_stats, mgmt_cfg, round_now)
+        for action in source_actions:
+            print("[sources] {}".format(action))
+        print("[sources] round recorded: attempted={} enabled={} disabled={} probation={} pinned={}".format(
+            len(round_stats),
+            sum(1 for s in source_summary if s["enabled"]),
+            sum(1 for s in source_summary if not s["enabled"]),
+            sum(1 for s in source_summary if s["probation"]),
+            sum(1 for s in source_summary if s["pinned"])))
+    except Exception as exc:
+        print("[sources] FAIL {}: {} -> config/history untouched".format(type(exc).__name__, str(exc)[:200]))
+
     proto_counts = Counter(item["node"]["protocol"] for item in final)
     region_counts = Counter((item.get("region") or "??") for item in final)
     ai_hist = Counter(int(item.get("ai_pass") or 0) for item in final)
@@ -458,6 +558,7 @@ def run():
             "by_tier": {str(k): dom_out_tiers.get(str(k), 0) for k in ("3", "2", "1", "0", "unknown")},
             "carriers_hit": dom_carriers_hit,
         },
+        "sources": source_summary,
         "top": [
             {
                 "protocol": item["node"]["protocol"],

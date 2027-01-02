@@ -1,19 +1,172 @@
 {
   "sources": [
-    { "name": "free-nodes/v2rayfree", "url": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub", "enabled": true },
-    { "name": "mfuu/FreeProxies", "url": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub", "enabled": true },
-    { "name": "Pawdroid/Free-servers", "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub", "enabled": true },
-    { "name": "ripaojiedian/freenode", "url": "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub", "enabled": true },
-    { "name": "peasoft/NoMoreWalls", "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt", "enabled": true },
-    { "name": "ermaozi/get_subscribe", "url": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt", "enabled": true },
-    { "name": "0xRadikal/Free-v2ray-Configs", "url": "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/all/configs_base64.txt", "enabled": true },
-    { "name": "barry-far/V2ray-Config", "url": "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_base64_Sub.txt", "enabled": true },
-    { "name": "Barabama/FreeNodes", "url": "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/freeclashnode.txt", "enabled": true },
-    { "name": "mahdibland/V2RayAggregator", "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_base64.txt", "enabled": true },
-    { "name": "MatinGhanbari/v2ray-configs", "url": "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/base64/all_sub.txt", "enabled": true },
-    { "name": "ALIILAPRO/v2rayNG-Config", "url": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt", "enabled": true },
-    { "name": "whoahaow/rjsxrd", "url": "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/githubmirror/bypass/bypass-all.txt", "enabled": true },
-    { "name": "Leon406/SubCrawler", "url": "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/a11", "enabled": true },
-    { "name": "ShatakVPN/ConfigForge-V2Ray", "url": "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/all.txt", "enabled": true }
-  ]
+    {
+      "name": "free-nodes/v2rayfree",
+      "url": "https://raw.githubusercontent.com/free-nodes/v2rayfree/main/sub",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "mfuu/FreeProxies",
+      "url": "https://raw.githubusercontent.com/mfuu/FreeProxies/master/sub",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "Pawdroid/Free-servers",
+      "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "ripaojiedian/freenode",
+      "url": "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "peasoft/NoMoreWalls",
+      "url": "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "ermaozi/get_subscribe",
+      "url": "https://raw.githubusercontent.com/ermaozi/get_subscribe/main/subscribe/v2ray.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "0xRadikal/Free-v2ray-Configs",
+      "url": "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/all/configs_base64.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "barry-far/V2ray-Config",
+      "url": "https://raw.githubusercontent.com/barry-far/V2ray-Config/main/All_Configs_base64_Sub.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "Barabama/FreeNodes",
+      "url": "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/freeclashnode.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "mahdibland/V2RayAggregator",
+      "url": "https://raw.githubusercontent.com/mahdibland/V2RayAggregator/master/sub/sub_merge_base64.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "MatinGhanbari/v2ray-configs",
+      "url": "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/base64/all_sub.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "ALIILAPRO/v2rayNG-Config",
+      "url": "https://raw.githubusercontent.com/ALIILAPRO/v2rayNG-Config/main/sub.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "whoahaow/rjsxrd",
+      "url": "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/githubmirror/bypass/bypass-all.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "Leon406/SubCrawler",
+      "url": "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/share/a11",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    },
+    {
+      "name": "ShatakVPN/ConfigForge-V2Ray",
+      "url": "https://raw.githubusercontent.com/ShatakVPN/ConfigForge-V2Ray/main/configs/all.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": false,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": null,
+      "recheck_pass": 0
+    }
+  ],
+  "discovery": {
+    "added": []
+  }
 }

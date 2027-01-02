@@ -371,6 +371,12 @@ def _run_one(exe, batch, alloc, cfg, workdir, results, log, counters=None):
             cand = [j for j in sorted(lat) if lat[j] is not None]
             if counters is not None:
                 counters["latency_ok"] += len(cand)
+                # 每源延迟 204 通过数（节点在解析阶段带 _source 标记；自动管理按源统计用）
+                by_source = counters.setdefault("latency_ok_by_source", {})
+                for j in cand:
+                    src_name = (batch[j].get("node") or {}).get("_source")
+                    if src_name:
+                        by_source[src_name] = by_source.get(src_name, 0) + 1
             # 出口地区与必检 AI（OpenAI）并行请求
             reg_futs = {pool.submit(_test_region, base_port + j, cfg, reg_t): j for j in cand}
             req_futs = {}
@@ -451,8 +457,9 @@ def run(nodes, cfg=None, log=_log):
     region 是出口 IP 的国家/地区代码（如 "US"、"JP"，查不到为 None）；
     openai_ok=True 表示必检 AI（OpenAI/ChatGPT）通过；ai_pass / ai_total 是所有 AI 检测的通过数 / 总数；
     speed_bps 固定为 None（不再测下载速度）；skipped 是无法转换成 sing-box 出站而跳过的节点数；
-    counters 是 {"latency_ok": 延迟 204 通过的节点数, "ai_ok": 其中必检 AI 也通过的节点数}，
-    用于把“延迟失败”和“AI 检测失败”分开统计。
+    counters 是 {"latency_ok": 延迟 204 通过的节点数, "ai_ok": 其中必检 AI 也通过的节点数,
+    "latency_ok_by_source": {来源名: 延迟 204 通过数}}，用于把“延迟失败”和“AI 检测失败”分开统计，
+    并按来源汇总贡献。
     """
     cfg = cfg or {}
     counters = {"latency_ok": 0, "ai_ok": 0}

@@ -234,8 +234,15 @@ def render_readme(stats, settings):
                 dom.get("candidates", 0))
         dom_line += "；口径为 api.hk0.cc 的国内电信/联通/移动节点对节点入口 host:port 的 TCP 握手可达性与延迟，不等于完整代理可用"
         out.append(dom_line)
-    out.append("- 订阅源：{} 个，成功 {} 个".format(
+    out.append("- 订阅源：本轮尝试 {} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
+    src_rows = stats.get("sources") or []
+    if src_rows:
+        out.append("- 源状态：启用 {} 个（其中试用 {}、固定 pinned {}），已停用 {} 个（各源近 7 天贡献与停用原因见下方“源状态”）".format(
+            sum(1 for x in src_rows if x.get("enabled")),
+            sum(1 for x in src_rows if x.get("probation")),
+            sum(1 for x in src_rows if x.get("pinned") and x.get("enabled")),
+            sum(1 for x in src_rows if not x.get("enabled"))))
     out.append("- 排序优先级（只从云端实测通过的节点里选，数量上限 {max_out} 条）："
                "⓪ 国内三网 tcping 可达优先（api.hk0.cc，数据为入口 host:port 握手可达，不等于完整代理可用）："
                "三网全通 > 两网 > 单网 > 未探测（含接口不可用）> 探测了但三网全不通，只调整先后不剔除；"
@@ -272,6 +279,47 @@ def render_readme(stats, settings):
                 item.get("host", ""), item.get("port", ""), lat, purity_txt,
                 cn_labels.get(item.get("cn_tier"), "-")))
         out.append("")
+    if src_rows:
+        sm = settings.get("source_management") or {}
+        prob_rounds = int(sm.get("probation_rounds", 3))
+        out.append("## 源状态")
+        out.append("")
+        out.append("近 {} 天为 source_history.json 保留的各轮合计；纯率 = 该源进入 sing-box 实测的节点里 AI 纯净节点（延迟 204 + OpenAI 必检通过）占比；"
+                   "输出 = 该源进入当前订阅的节点数。".format(int(sm.get("keep_days", 7))) +
+                   "质量停用以最近 {} 轮合计判定（且累计 tested ≥ {}）：unique < {}、存活率 < {}% 或纯率 < {}% 即停用；"
+                   "连续 {} 轮抓取失败直接停用；pinned 源只在连续 {} 天抓取失败时停用；"
+                   "停用源每 {} 天复检、连续 {} 次达标恢复（复检单轮需 unique / 存活率 / 纯率达标且 tested ≥ {}，"
+                   "即 min_tested 均摊到 window_rounds 轮）；试用源观察 {} 轮后达标转正、不达标移除。".format(
+                       int(sm.get("window_rounds", 5)), int(sm.get("min_tested", 100)),
+                       int(sm.get("min_unique", 200)), round(float(sm.get("min_alive_rate", 0.2)) * 100, 1),
+                       round(float(sm.get("min_pure_rate", 0.05)) * 100, 1), int(sm.get("fetch_fail_rounds", 3)),
+                       int(sm.get("pinned_fetch_fail_days", 7)), int(sm.get("recheck_days", 7)),
+                       int(sm.get("recheck_passes_needed", 2)),
+                       max(1, (int(sm.get("min_tested", 100)) + max(1, int(sm.get("window_rounds", 5))) - 1)
+                           // max(1, int(sm.get("window_rounds", 5)))),
+                       prob_rounds))
+        out.append("")
+        out.append("| 源 | 近 {} 天 unique | 纯率 | 输出 | 状态 | 停用原因 |".format(int(sm.get("keep_days", 7))))
+        out.append("| --- | --- | --- | --- | --- | --- |")
+        for src in src_rows:
+            recent = src.get("recent") or {}
+            if not src.get("enabled"):
+                status = "已停用"
+                reason = src.get("disabled_reason") or "手动停用"
+            elif src.get("probation"):
+                status = "试用中（{}/{} 轮）".format(min(int(recent.get("rounds", 0)), prob_rounds), prob_rounds)
+                reason = "-"
+            elif src.get("pinned"):
+                status = "启用（固定 pinned）"
+                reason = "-"
+            else:
+                status = "启用"
+                reason = "-"
+            pure_rate = float(recent.get("pure_rate", 0.0)) * 100.0
+            out.append("| {} | {} | {:.1f}% | {} | {} | {} |".format(
+                _clean(src.get("name"), 48), int(recent.get("unique", 0)), pure_rate,
+                int(recent.get("final", 0)), status, _clean(reason, 80)))
+        out.append("")
     out.append("## 后续可选项（TODO，尚未实现）")
     out.append("")
     out.append("- 国内多线 HTTP 延迟 / 下载速率：当前只做 TCP 握手可达性，不含完整代理握手与出口验证。")
@@ -281,7 +329,9 @@ def render_readme(stats, settings):
     out.append("")
     out.append("## 配置")
     out.append("")
-    out.append("- 订阅源：`config/sources.json`，增删条目即可，`enabled` 设为 false 可临时停用。")
+    out.append("- 订阅源：`config/sources.json`，增删条目即可。字段：`enabled`（false 为停用）、`pinned`（固定源，只在连续 7 天抓取失败时停用）、`probation`（新源试用期）、`disabled_reason` / `disabled_at`（自动停用原因与时间）、`added_at`（发现加入时间）、`recheck_pass`（复检连续达标次数）。手动把 `enabled` 设为 false 且不填 `disabled_reason` 的源不会被自动复检。")
+    out.append("- 源自动管理：`config/settings.json` 的 `source_management`（判定窗口、unique/存活率/纯率门槛、连续抓取失败轮数、pinned 天数、复检间隔与恢复次数、试用期门槛、历史保留天数/轮数）。每轮各源统计写入 `source_history.json`（保留最近 7 天且最多 28 轮），自动开关写回 `config/sources.json` 并与订阅产出一起由 Actions 提交。")
+    out.append("- 新源发现：`.github/workflows/source-discovery.yml` 每周一 UTC 03:17 自动运行，也可在 Actions 页面手动触发 Discover sources；用 `GITHUB_TOKEN` 调 GitHub Search API，按 `source_management.discovery` 里的关键词、推送时间（`pushed_days`）、stars 门槛（`min_stars`）、常见路径（`paths`）寻找候选，需满足 `parsed ≥ min_parsed`、TCP 抽查存活率 ≥ `min_alive_rate` 且 URL 不重复，才以 `probation=true` 加入，每周最多 `max_per_week` 个。")
     out.append("- 参数：`config/settings.json`，可调节点上限、TCP 初筛、真实检测（开关、并发、超时、延迟地址、出口地区地址、`ai_checks` 里的 AI 检测地址与必检/加分项）、最低存活与纯净节点阈值。")
     out.append("- 真实检测依赖 `sing-box` 与 `curl`，GitHub Actions 工作流会自动安装；本地运行需自行准备。")
     out.append("- 手动触发：仓库 Actions 页面里选择 Update subscription → Run workflow。")
