@@ -176,7 +176,7 @@ def render_readme(stats, settings):
     out.append("# v2ray-sub")
     out.append("")
     out.append("自动聚合公开 V2ray 订阅源：抓取 → 解码 → 解析 → 去重 → TCP 初筛 → sing-box 真实检测"
-               "（延迟 + 出口地区 + ChatGPT 等 AI 可用性）→ 亚洲纯净节点优先排序截断。"
+               "（延迟 + 出口地区 + ChatGPT 等 AI 可用性）→ 国内可用优先、亚洲纯净节点优先排序截断。"
                "每 6 小时由 GitHub Actions 自动更新，无需人工干预。")
     out.append("")
     out.append("> 本项目只聚合公开分享的节点链接，不托管、不运营任何节点。公开免费节点安全性未知，"
@@ -184,8 +184,9 @@ def render_readme(stats, settings):
     out.append("")
     out.append("## 订阅地址")
     out.append("")
-    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：亚洲纯净节点优先，"
-               "再按 AI 可用性通过数与实测延迟排序，越靠前越好）：")
+    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：先看“国内更可能连得上”"
+               "（高置信来源、域名入口、grpc/ws、443/8443、非 Cloudflare 入口），同一档位里再优先亚洲出口、"
+               "AI 可用性通过数多、实测延迟低的节点，越靠前越好）：")
     out.append("")
     out.append("节点名称直接使用简洁标签，例如 \"🇯🇵 日本 85ms AI 5/7\"（不再保留冗长的原始名称）：地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区；"
                "延迟为 sing-box 经该节点访问 gstatic generate_204 的实测耗时；AI x/7 为该节点实际访问 7 项 AI 服务检测地址的通过数"
@@ -219,14 +220,22 @@ def render_readme(stats, settings):
         out.append("- 出口地区：亚洲节点 {} 条（其中日/新/韩/台 {} 条），非亚洲 {} 条".format(
             stats.get("asia_output", 0), stats.get("preferred_asia_output", 0),
             stats.get("output", 0) - stats.get("asia_output", 0)))
+    if stats.get("by_source_tier"):
+        st = stats.get("by_source_tier") or {}
+        out.append("- 国内可用性构成：高置信来源（t.me/、@ripaojiedian）{} 条，其余来源 {} 条，@Raydikalx {} 条；域名入口 {} 条，纯 IP 入口 {} 条".format(
+            st.get("0", 0), st.get("1", 0), st.get("2", 0) + st.get("3", 0),
+            stats.get("domain_entry", 0), stats.get("output", 0) - stats.get("domain_entry", 0)))
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     out.append("- 排序优先级（只从云端实测通过的节点里选，数量上限 {max_out} 条）："
-               "① 亚洲分档：日本/新加坡/韩国/台湾 > 其余亚洲 > 非亚洲（出口地区取 Cloudflare trace 的 loc，亚洲纯净节点不足时才由非亚洲补位）；"
-               "② AI 纯净度：7 项 AI 服务检测通过数越多越靠前（OpenAI/ChatGPT 必检，不通过不收录）；"
-               "③ 实测延迟越低越靠前；④ 同分 tie-break：非 Cloudflare 在前 → 来源分层（t.me/ 与 @ripaojiedian > 其余来源 > @Raydikalx 域名入口 > @Raydikalx 纯 IP，@HardVpn_robot 不收录）→ "
-               "端口档（443/8443/8080/2053 > 其余标准端口 > 末档）→ 国内可用性打分降序 → vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp。"
-               "不检测下载速度；末档端口（1270、52014、>=10000）与 TCP 可达节点都不用于补齐；"
+               "① 非 Cloudflare 入口在前（CF 入口国内真代理成功率约 0.9%）；"
+               "② 国内可用性综合分降序：域名入口 +30、非 CF +30、grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25，"
+               "t.me/ 与 @ripaojiedian 高置信来源再加 40（依据多轮国内真代理复核：域名入口命中 26.3% 对纯 IP 4.1%，t.me/ 来源 33/66 对其余来源 3/55）；"
+               "③ 亚洲分档：日本/新加坡/韩国/台湾 > 其余亚洲 > 非亚洲（出口地区取 Cloudflare trace 的 loc）；"
+               "④ AI 纯净度：7 项 AI 服务检测通过数越多越靠前（OpenAI/ChatGPT 必检，不通过不收录）；"
+               "⑤ 端口档（443/8443/8080/2053 > 其余标准端口 > 末档）→ vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp；"
+               "⑥ 实测延迟越低越靠前（境外测得，只作最后比较）。"
+               "不检测下载速度；末档端口（1270、52014、>=10000）、@HardVpn_robot 与 TCP 可达节点都不用于补齐；"
                "Cloudflare 入口最多 {max_cf} 条（本次 {cf} 条）。".format(
                    max_out=max_out, max_cf=settings.get("max_cf", 150), cf=stats.get("cf_entry", 0)))
     out.append("")
@@ -237,7 +246,7 @@ def render_readme(stats, settings):
     out.append("")
     top = stats.get("top", [])
     if top:
-        out.append("## 亚洲优先、AI 纯净度高的 {} 个节点".format(len(top)))
+        out.append("## 推荐前 {} 个节点（国内可用优先 → 亚洲 → AI 纯净度 → 延迟）".format(len(top)))
         out.append("")
         out.append("| # | 名称 | 地区 | 协议 | 地址 | 延迟 | AI 纯净度 |")
         out.append("| --- | --- | --- | --- | --- | --- | --- |")

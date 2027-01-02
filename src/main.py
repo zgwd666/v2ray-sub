@@ -1,5 +1,5 @@
 """聚合主流程：抓取 → 解码 → 解析 → 静态校验 → 去重 → TCP 初筛 → 国内可达性打分 →
-sing-box 真实检测（延迟 + 出口地区 + AI 纯净度，不测下载速度）→ 亚洲纯净节点优先排序截断 → 输出。"""
+sing-box 真实检测（延迟 + 出口地区 + AI 纯净度，不测下载速度）→ 国内可用优先、亚洲纯净节点优先排序截断 → 输出。"""
 import concurrent.futures
 import json
 import os
@@ -55,14 +55,34 @@ def is_cf_host(host):
     return china.is_cf_ip(host)
 
 
-def _alive_order_key(pair, scores):
-    """挑测速候选时的顺序：亚洲提示优先，其次国内可达性分，再按境外 TCP 延迟、端口、主机。
+# 高置信来源加分：t.me/ 与 @ripaojiedian 在国内真代理复核里成功率为 50%（e1869b4 批次 33/66）
+# 与 34%/21%（af50de7、95ecbed），明显高于其余来源，计入国内可用性综合分（见 cn_priority）。
+CN_SOURCE_BONUS = {0: 40}
 
-    节点名里的国旗/国家关键词只是提示（见 purity.asia_hint），用来让 5000 个候选名额
-    尽可能覆盖亚洲节点；最终是否亚洲以 sing-box 实测的出口地区为准。
+# 节点名里的国旗/国家关键词只用于在送测名额里给亚洲节点一点加分（见 purity.asia_hint），
+# 最终是否亚洲以 sing-box 实测的出口地区为准。
+ASIA_HINT_BOOST = {2: 10, 1: 5, 0: 0}
+
+
+def cn_priority(node, score):
+    """国内可用性综合分 = china.score（域名入口、grpc/ws、TLS、8443/443、vless/trojan、非 CF）
+    + 高置信来源加分（t.me/ 与 @ripaojiedian +40）。越高越可能在国内连得上。
+
+    依据多轮本机对输出节点的真代理复核（sing-box 出站 + gstatic 204 + baidu 200）：
+    域名入口 26.3% vs 纯 IP 4.1%；score 分桶单调（80+ 20.5%、70-80 13.0%、60-70 9.4%、<60 3.2%）；
+    t.me/ 与 @ripaojiedian 33/66 vs 其余来源 3/55（用户独立复测 e1869b4）。
+    """
+    return int(score or 0) + CN_SOURCE_BONUS.get(source_tier(node), 0)
+
+
+def _alive_order_key(pair, scores):
+    """挑检测候选时的顺序：国内可用性综合分（含来源加分）+ 亚洲提示小加分，降序；
+    同分按境外 TCP 延迟、端口、主机。保证 t.me/ 等高置信来源和域名入口先进入送测名额，
+    而不是让 @Raydikalx 纯 IP 节点占满候选池。
     """
     node, tcp_ms = pair
-    return (-purity.asia_hint(node), -scores.get(id(node), 0),
+    boost = ASIA_HINT_BOOST.get(purity.asia_hint(node), 0)
+    return (-(cn_priority(node, scores.get(id(node), 0)) + boost),
             tcp_ms if tcp_ms is not None else 10 ** 9, node["port"], node["host"])
 
 
@@ -89,11 +109,11 @@ def source_tier(node):
 
 
 def pick_pool(alive, size, cf_quota, scores=None, cf_flags=None):
-    """从 TCP 存活节点里挑真实测速候选。
+    """从 TCP 存活节点里挑真实检测候选。
 
-    先剔除 @HardVpn_robot 来源，再按国内可用性打分（见 china.py）从高到低排：
-    非 Cloudflare 入口整体优先，同分按境外 TCP 延迟。Cloudflare 入口只在 cf_quota 个名额内
-    进候选池（CF 入口真实代理成功率仅 0.9%，不能让它刷屏）；名额有剩余时再补给 CF。
+    先剔除 @HardVpn_robot 来源，再按国内可用性综合分（见 cn_priority：china.score + 来源加分）
+    加亚洲提示小加分从高到低排，同分按境外 TCP 延迟。Cloudflare 入口只在 cf_quota 个名额内
+    进候选池（CF 入口国内真实代理成功率仅 0.9%，不能让它刷屏）；名额有剩余时再补给 CF。
     """
     scores = scores or {}
     cf_flags = cf_flags or {}
@@ -136,15 +156,20 @@ def _port_tier(node):
 
 
 def _final_tier_key(item, cf_flags, scores):
-    """最终输出排序键（第 6 步）：亚洲地区优先 → AI 纯净度 → 实测延迟，不再看下载速度。
+    """最终输出排序键（第 6 步）：先把“国内能用”放第一位，同档内再亚洲优先、AI 纯净优先、延迟低优先。
 
     进入这里的前提是“延迟 204 通过 + 必检 AI（OpenAI/ChatGPT）通过”（见第 6 步）。
-    1. 亚洲分档（purity.asia_tier，出口地区来自 Cloudflare trace 的 loc）：
-       0 = 日本 / 新加坡 / 韩国 / 台湾；1 = 其余亚洲；2 = 非亚洲（亚洲纯净节点不足 max_output 时才补位）；
-    2. AI 纯净度：ai_pass 降序（OpenAI、Claude、Gemini、AI Studio、Grok、Copilot、Anthropic 通过数）；
-    3. 实测延迟升序（gstatic generate_204 的 204 往返时间）；
-    4. 同分 tie-break：非 CF 在前 → 来源分层（source_tier，@HardVpn_robot 已剔除）→ 端口档 →
-       china.score 降序 → vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp。
+    Cloudflare Actions 在境外机房只能证明节点在境外可用，不能证明国内连得上，所以用多轮
+    国内真代理复核验证过的结构特征来排：
+    1. 非 Cloudflare 入口在前（CF 入口国内真实代理成功率约 0.9%）；
+    2. 国内可用性综合分降序（见 cn_priority）= china.score（非 CF +30、域名入口 +30、
+       grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25）
+       + 高置信来源加分（t.me/ 与 @ripaojiedian +40）；纯 IP 入口的 @Raydikalx 节点因此排在后面；
+    3. 亚洲分档（purity.asia_tier，出口地区来自 Cloudflare trace 的 loc）：
+       0 = 日本 / 新加坡 / 韩国 / 台湾；1 = 其余亚洲；2 = 非亚洲；
+    4. AI 纯净度：ai_pass 降序（OpenAI、Claude、Gemini、AI Studio、Grok、Copilot、Anthropic 通过数）；
+    5. 端口档 → vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp（与综合分里的结构项一致，作同分细化）；
+    6. 实测延迟升序（gstatic generate_204 的 204 往返时间；境外测得，只作最后比较）。
     """
     node = item["node"]
     proto = node.get("protocol")
@@ -160,9 +185,12 @@ def _final_tier_key(item, cf_flags, scores):
     transport_rank = 1 if transport in ("", "tcp") else 0
     latency = item.get("latency_ms")
     lat_key = latency if latency is not None else 10 ** 9
-    return (purity.asia_tier(item.get("region")), -int(item.get("ai_pass") or 0), lat_key,
-            1 if cf_flags.get(id(node)) else 0, source_tier(node), _port_tier(node),
-            -scores.get(id(node), 0), proto_rank, transport_rank)
+    return (1 if cf_flags.get(id(node)) else 0,
+            -cn_priority(node, scores.get(id(node), 0)),
+            purity.asia_tier(item.get("region")),
+            -int(item.get("ai_pass") or 0),
+            _port_tier(node), proto_rank, transport_rank,
+            lat_key)
 
 
 def rank_real(items):
@@ -259,24 +287,30 @@ def run():
         pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)),
                          scores, cf_flags)
         speed_tested = len(pool)
+        pool_tiers = Counter(source_tier(pair[0]) for pair in pool)
+        pool_hint = Counter(purity.asia_hint(pair[0]) for pair in pool)
+        print("[pool] size={} by_source_tier={} asia_hint={} cf={}".format(
+            speed_tested, dict(sorted(pool_tiers.items())), dict(sorted(pool_hint.items())),
+            sum(1 for pair in pool if cf_flags.get(id(pair[0])))))
         try:
             real, speed_skipped = speedtest.run(pool, speed_cfg)
         except Exception as exc:
             print("[speed] FAIL {} -> fallback to TCP order".format(exc))
             real = []
         real = rank_real(real)
-        # 实测通过的节点按“亚洲优先 + AI 纯净度 + 延迟”排序（见 _final_tier_key）：
-        # 亚洲分档（0=日新韩台 > 1=其余亚洲 > 2=非亚洲）> ai_pass 降序 > 实测延迟升序 >
-        # 非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输（同分稳定排序）
+        # 实测通过的节点按“国内可用优先，同档内亚洲 + AI 纯净度 + 延迟”排序（见 _final_tier_key）：
+        # 非 CF 在前 > 国内可用性综合分降序（china.score + 高置信来源 +40）> 亚洲分档 >
+        # ai_pass 降序 > 端口档 > 协议/传输 > 实测延迟升序（同分稳定排序）
         real.sort(key=lambda item: _final_tier_key(item, cf_flags, scores))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
 
     # 6. 选出最终输出：名额全部来自“云端 sing-box 实测通过”的节点（不再用 TCP 可达节点补齐）。
     #    进入 final 前还要满足必检项：AI 纯净度硬门槛 openai_ok=True（经节点访问 OpenAI/ChatGPT
-    #    检测地址返回 200），否则不计入。排序按 _final_tier_key：亚洲分档 > AI 通过数降序 >
-    #    实测延迟升序 > 非 CF 在前 > 来源分层 > 端口档 > china.score 降序 > 协议/传输；
-    #    亚洲节点（0/1 档）排在前面自然优先入选，只有亚洲纯净节点不足 max_output 时才由非亚洲补位。
+    #    检测地址返回 200），否则不计入。排序按 _final_tier_key：非 CF 在前 > 国内可用性综合分
+    #    降序（域名入口、grpc/ws、443/8443、t.me/ 等高置信来源优先，纯 IP 的 @Raydikalx 靠后）>
+    #    亚洲分档 > AI 通过数降序 > 端口档 > 协议/传输 > 实测延迟升序。这样前 200 条先保证
+    #    “国内更可能连得上”，同一国内可用档位里再优先亚洲出口、AI 纯净度高、延迟低的节点。
     #    @HardVpn_robot 来源直接排除（pick_pool 已剔除，这里再兜底一次）；
     #    末档端口（1270、52014、>=10000）不补齐（真实代理命中率≈0）；
     #    CF 入口整体设上限 max_cf，不允许占满输出。
@@ -348,6 +382,8 @@ def run():
         "cf_entry": cf_used,
         "real_non_cf": sum(1 for item in final if item.get("real") and not cf_flags.get(id(item["node"]))),
         "by_protocol": {p: proto_counts.get(p, 0) for p in parse.SUPPORTED},
+        "by_source_tier": {str(k): sum(1 for item in final if source_tier(item["node"]) == k) for k in (0, 1, 2, 3)},
+        "domain_entry": sum(1 for item in final if not china.is_ip(item["node"].get("host") or "")),
         "top": [
             {
                 "protocol": item["node"]["protocol"],
@@ -363,6 +399,9 @@ def run():
                 "ai_total": item.get("ai_total", 0),
                 "ai_detail": item.get("ai_detail") or {},
                 "china_score": item.get("china_score", 0),
+                "cn_priority": cn_priority(item["node"], item.get("china_score", 0)),
+                "source_tier": source_tier(item["node"]),
+                "domain_entry": not china.is_ip(item["node"].get("host") or ""),
             }
             for item in final[:20]
         ],
