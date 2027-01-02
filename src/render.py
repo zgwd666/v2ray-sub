@@ -184,9 +184,8 @@ def render_readme(stats, settings):
     out.append("")
     out.append("## 订阅地址")
     out.append("")
-    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：先看“国内更可能连得上”"
-               "（高置信来源、域名入口、grpc/ws、443/8443、非 Cloudflare 入口），同一档位里再优先亚洲出口、"
-               "AI 可用性通过数多、实测延迟低的节点，越靠前越好）：")
+    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：按“国内可用第一、"
+               "AI 纯净度第二、实测延迟第三、亚洲出口第四”排序，越靠前越好）：")
     out.append("")
     out.append("节点名称直接使用简洁标签，例如 \"🇯🇵 日本 85ms AI 5/7\"（不再保留冗长的原始名称）：地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区；"
                "延迟为 sing-box 经该节点访问 gstatic generate_204 的实测耗时；AI x/7 为该节点实际访问 7 项 AI 服务检测地址的通过数"
@@ -231,10 +230,10 @@ def render_readme(stats, settings):
                "① 非 Cloudflare 入口在前（CF 入口国内真代理成功率约 0.9%）；"
                "② 国内可用性综合分降序：域名入口 +30、非 CF +30、grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25，"
                "t.me/ 与 @ripaojiedian 高置信来源再加 40（依据多轮国内真代理复核：域名入口命中 26.3% 对纯 IP 4.1%，t.me/ 来源 33/66 对其余来源 3/55）；"
-               "③ 亚洲分档：日本/新加坡/韩国/台湾 > 其余亚洲 > 非亚洲（出口地区取 Cloudflare trace 的 loc）；"
-               "④ AI 纯净度：7 项 AI 服务检测通过数越多越靠前（OpenAI/ChatGPT 必检，不通过不收录）；"
-               "⑤ 端口档（443/8443/8080/2053 > 其余标准端口 > 末档）→ vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp；"
-               "⑥ 实测延迟越低越靠前（境外测得，只作最后比较）。"
+               "③ AI 纯净度：7 项 AI 服务检测通过数越多越靠前（OpenAI/ChatGPT 必检，不通过不收录）；"
+               "④ 实测延迟越低越靠前；"
+               "⑤ 亚洲分档：日本/新加坡/韩国/台湾 > 其余亚洲 > 非亚洲（出口地区取 Cloudflare trace 的 loc，前三项都相同时才生效）；"
+               "⑥ 同分细化：端口档（443/8443/8080/2053 > 其余标准端口 > 末档）→ vless/trojan 先于 vmess、非裸 tcp 先于裸 tcp。"
                "不检测下载速度；末档端口（1270、52014、>=10000）、@HardVpn_robot 与 TCP 可达节点都不用于补齐；"
                "Cloudflare 入口最多 {max_cf} 条（本次 {cf} 条）。".format(
                    max_out=max_out, max_cf=settings.get("max_cf", 150), cf=stats.get("cf_entry", 0)))
@@ -246,7 +245,7 @@ def render_readme(stats, settings):
     out.append("")
     top = stats.get("top", [])
     if top:
-        out.append("## 推荐前 {} 个节点（国内可用优先 → 亚洲 → AI 纯净度 → 延迟）".format(len(top)))
+        out.append("## 推荐前 {} 个节点（国内可用 → AI 纯净度 → 延迟 → 亚洲）".format(len(top)))
         out.append("")
         out.append("| # | 名称 | 地区 | 协议 | 地址 | 延迟 | AI 纯净度 |")
         out.append("| --- | --- | --- | --- | --- | --- | --- |")
