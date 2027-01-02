@@ -164,9 +164,28 @@
       "disabled_at": null,
       "added_at": null,
       "recheck_pass": 0
+    },
+    {
+      "name": "haiwanai/free-nodes",
+      "url": "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.txt",
+      "enabled": true,
+      "pinned": false,
+      "probation": true,
+      "disabled_reason": null,
+      "disabled_at": null,
+      "added_at": "2027-01-02T10:42:48Z",
+      "recheck_pass": 0
     }
   ],
   "discovery": {
-    "added": []
+    "added": [
+      {
+        "name": "haiwanai/free-nodes",
+        "url": "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.txt",
+        "ts": 1798886568.5509849,
+        "added_at": "2027-01-02T10:42:48Z"
+      }
+    ],
+    "last_run_at": "2027-01-02T10:42:48Z"
   }
 }
