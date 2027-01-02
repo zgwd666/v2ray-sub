@@ -184,8 +184,8 @@ def render_readme(stats, settings):
     out.append("")
     out.append("## 订阅地址")
     out.append("")
-    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：按“国内可用第一、"
-               "AI 纯净度第二、实测延迟第三、亚洲出口第四”排序，越靠前越好）：")
+    out.append("把下面的链接直接填进客户端（内容为 base64 编码的订阅，优中选优：按“国内三网 tcping 可达第一、"
+               "国内可用第二、AI 纯净度第三、实测延迟第四、亚洲出口第五”排序，越靠前越好）：")
     out.append("")
     out.append("节点名称直接使用简洁标签，例如 \"🇯🇵 日本 85ms AI 5/7\"（不再保留冗长的原始名称）：地区取节点出口 IP 经 Cloudflare trace 查到的国家/地区；"
                "延迟为 sing-box 经该节点访问 gstatic generate_204 的实测耗时；AI x/7 为该节点实际访问 7 项 AI 服务检测地址的通过数"
@@ -224,9 +224,21 @@ def render_readme(stats, settings):
         out.append("- 国内可用性构成：高置信来源（t.me/、@ripaojiedian）{} 条，其余来源 {} 条，@Raydikalx {} 条；域名入口 {} 条，纯 IP 入口 {} 条".format(
             st.get("0", 0), st.get("1", 0), st.get("2", 0) + st.get("3", 0),
             stats.get("domain_entry", 0), stats.get("output", 0) - stats.get("domain_entry", 0)))
+    dom = stats.get("domestic")
+    if isinstance(dom, dict):
+        bt = dom.get("by_tier") or {}
+        dom_line = "- 国内可达：探测 {} 条，三网/两网/单网/不通 = {}/{}/{}/{}".format(
+            dom.get("probed", 0), bt.get("3", 0), bt.get("2", 0), bt.get("1", 0), bt.get("0", 0))
+        if dom.get("candidates", 0) > 0 and dom.get("with_result", 0) == 0:
+            dom_line += "（本轮未取得 itdog.cn 数据：{} 条候选均未探测成功，全部按未探测处理，排序退回原规则）".format(
+                dom.get("candidates", 0))
+        dom_line += "；口径为 itdog.cn 对节点入口 host:port 的 TCP 握手可达性，不等于完整代理可用"
+        out.append(dom_line)
     out.append("- 订阅源：{} 个，成功 {} 个".format(
         stats.get("sources_total", 0), stats.get("sources_ok", 0)))
     out.append("- 排序优先级（只从云端实测通过的节点里选，数量上限 {max_out} 条）："
+               "⓪ 国内三网 tcping 可达优先（itdog.cn，数据为入口 host:port 握手可达，不等于完整代理可用）："
+               "三网全通 > 两网 > 单网 > 未探测（含 itdog 不可用）> 探测了但三网全不通，只调整先后不剔除；"
                "① 非 Cloudflare 入口在前（CF 入口国内真代理成功率约 0.9%）；"
                "② 国内可用性综合分降序：域名入口 +30、非 CF +30、grpc +25 / ws +15 / xhttp、raw +10、TLS +5、8443 +25 / 443 +15、vless/trojan +5、ss -25，"
                "t.me/ 与 @ripaojiedian 高置信来源再加 40（依据多轮国内真代理复核：域名入口命中 26.3% 对纯 IP 4.1%，t.me/ 来源 33/66 对其余来源 3/55）；"
@@ -245,19 +257,28 @@ def render_readme(stats, settings):
     out.append("")
     top = stats.get("top", [])
     if top:
-        out.append("## 推荐前 {} 个节点（国内可用 → AI 纯净度 → 延迟 → 亚洲）".format(len(top)))
+        out.append("## 推荐前 {} 个节点（国内三网可达 → 国内可用 → AI 纯净度 → 延迟 → 亚洲）".format(len(top)))
         out.append("")
-        out.append("| # | 名称 | 地区 | 协议 | 地址 | 延迟 | AI 纯净度 |")
-        out.append("| --- | --- | --- | --- | --- | --- | --- |")
+        out.append("| # | 名称 | 地区 | 协议 | 地址 | 延迟 | AI 纯净度 | 国内三网 |")
+        out.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+        cn_labels = {3: "三网", 2: "两网", 1: "单网", 0: "不通"}
         for i, item in enumerate(top, 1):
             latency = item.get("latency_ms")
             lat = "{} ms".format(latency) if latency is not None else "-"
             total_ai = item.get("ai_total") or ai_total
             purity_txt = "{}/{}".format(item.get("ai_pass", 0), total_ai) if total_ai else "-"
-            out.append("| {} | {} | {} | {} | {}:{} | {} | {} |".format(
+            out.append("| {} | {} | {} | {} | {}:{} | {} | {} | {} |".format(
                 i, _clean(item.get("name")), region_label(item.get("region")), item.get("protocol", ""),
-                item.get("host", ""), item.get("port", ""), lat, purity_txt))
+                item.get("host", ""), item.get("port", ""), lat, purity_txt,
+                cn_labels.get(item.get("cn_tier"), "-")))
         out.append("")
+    out.append("## 后续可选项（TODO，尚未实现）")
+    out.append("")
+    out.append("- 国内多线 HTTP 延迟 / 下载速率：当前只做 TCP 握手可达性，不含完整代理握手与出口验证。")
+    out.append("- 国内探针真实代理回归：用 sing-box 在国内机器上端到端复核，持续校准国内可用性权重。")
+    out.append("- itdog 新版接口免验证码探测：在完成人机验证 / token 引擎之前，云端无法直接拨测，探测失败时自动退回原排序。")
+    out.append("- 节点名中加入国内三网标记与更多 AI 服务（如 Perplexity、Meta AI）检测。")
+    out.append("")
     out.append("## 配置")
     out.append("")
     out.append("- 订阅源：`config/sources.json`，增删条目即可，`enabled` 设为 false 可临时停用。")

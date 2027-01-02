@@ -17,6 +17,14 @@
     "concurrency": 250,
     "max_check": 30000
   },
+  "domestic": {
+    "enabled": true,
+    "take": 400,
+    "timeout": 25,
+    "batch": 20,
+    "cache_ttl_hours": 24,
+    "deadline_s": 480
+  },
   "speed_check": {
     "enabled": true,
     "singbox": "sing-box",

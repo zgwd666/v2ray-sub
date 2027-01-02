@@ -1,2 +1,6 @@
-# 本项目的抓取/解析/测活/输出只依赖 Python 标准库，无需安装第三方包。
+# 抓取/解析/测活/输出只用 Python 标准库。
+# 国内三网 tcping 可达性探测（src/domestic.py，itdog.cn）额外需要：
+#   requests、websocket-client（GitHub Actions 会 pip install -r requirements.txt）
 # 运行环境：Python 3.6 及以上（GitHub Actions 使用 3.11）
+requests>=2.25
+websocket-client>=1.0

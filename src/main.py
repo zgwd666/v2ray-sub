@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import check  # noqa: E402
 import china  # noqa: E402
+import domestic  # noqa: E402
 import fetch  # noqa: E402
 import parse  # noqa: E402
 import purity  # noqa: E402
@@ -292,6 +293,10 @@ def run():
     speed_skipped = 0
     speed_counts = {"latency_ok": 0, "ai_ok": 0}
     real = []
+    dom_cfg = settings.get("domestic", {}) or {}
+    dom_targets = []
+    dom_map = {}
+    dom_results = {}
     if speed_cfg.get("enabled", True) and alive:
         pool = pick_pool(alive, int(speed_cfg.get("prefilter", 2000)), int(speed_cfg.get("cf_quota", 200)),
                          scores, cf_flags)
@@ -313,6 +318,41 @@ def run():
         real.sort(key=lambda item: _final_tier_key(item, cf_flags, scores))
         print("[speed] prefilter={} ok={} unsupported={}".format(
             speed_tested, len(real), speed_skipped))
+
+        # 5.5 国内三网 tcping 可达性（itdog.cn）：只探当前排序前 take 条候选（host:port 去重），
+        #     不探 5000 条送测池。口径是“国内电信/联通/移动能否与节点入口 host:port 完成 TCP
+        #     握手”，不等于完整代理可用，更不等于国内能直接打开 ChatGPT。
+        #     fail-open：探测失败/服务不可用（如 itdog 要求人机验证）时所有 cn_tier=None，
+        #     排序键退化为 (3, _final_tier_key(...))，与改动前完全一致。
+        if dom_cfg.get("enabled", True) and real:
+            take = max(0, int(dom_cfg.get("take", 400)))
+            for item in real[:take]:
+                target = domestic.target_key(item["node"])
+                if target and target not in dom_map:
+                    dom_map[target] = None
+                    dom_targets.append(target)
+            if dom_targets:
+                try:
+                    dom_results = domestic.probe(dom_targets, dom_cfg) or {}
+                except Exception as exc:
+                    print("[domestic] FAIL {}: {} -> fall back to existing order".format(
+                        type(exc).__name__, str(exc)[:200]))
+                    dom_results = {}
+                dom_map.update(dom_results)
+        for item in real:
+            target = domestic.target_key(item["node"])
+            entry = dom_map.get(target)
+            item["cn_tier"] = domestic.tier(entry) if entry is not None else None
+        # 最终排序：先按国内三网可达档位 dom_rank（3→0、2→1、1→2、None→3、0→4），
+        # 同档再按原 _final_tier_key（非 CF → 国内可用综合分 → AI 纯净度 → 延迟 → 亚洲…）。
+        # 不直接剔除 tier 0 节点，只排到未探测节点之后（前 200 挤满可通节点时自然出不去）。
+        real.sort(key=lambda item: (domestic.dom_rank(item.get("cn_tier")),
+                                    _final_tier_key(item, cf_flags, scores)))
+        dom_known = Counter(item.get("cn_tier") for item in real if item.get("cn_tier") is not None)
+        print("[domestic] candidates={} with_result={} cache_hits={} real_tiers=3:{} 2:{} 1:{} 0:{}".format(
+            len(dom_targets), sum(1 for t in dom_targets if dom_map.get(t) is not None),
+            sum(1 for t in dom_targets if (dom_map.get(t) or {}).get("cached")),
+            dom_known.get(3, 0), dom_known.get(2, 0), dom_known.get(1, 0), dom_known.get(0, 0)))
 
     # 6. 选出最终输出：名额全部来自“云端 sing-box 实测通过”的节点（不再用 TCP 可达节点补齐）。
     #    进入 final 前还要满足必检项：AI 纯净度硬门槛 openai_ok=True（经节点访问 OpenAI/ChatGPT
@@ -346,7 +386,7 @@ def run():
         final.append({"node": node, "latency_ms": item["latency_ms"], "speed_bps": None,
                       "region": item.get("region"), "real": True, "china_score": scores.get(id(node), 0),
                       "openai_ok": True, "ai_pass": item.get("ai_pass", 0), "ai_total": item.get("ai_total", 0),
-                      "ai_detail": item.get("ai_detail") or {}})
+                      "ai_detail": item.get("ai_detail") or {}, "cn_tier": item.get("cn_tier")})
         used.add(id(node))
         if cf_flags.get(id(node)):
             cf_used += 1
@@ -367,6 +407,18 @@ def run():
     region_counts = Counter((item.get("region") or "??") for item in final)
     ai_hist = Counter(int(item.get("ai_pass") or 0) for item in final)
     ai_total = int(final[0].get("ai_total") or 0) if final else 0
+    # 国内三网 tcping 统计（口径：itdog 入口 host:port TCP 握手，不是完整代理可用）
+    dom_out_tiers = Counter("unknown" if item.get("cn_tier") is None else str(item.get("cn_tier"))
+                            for item in final)
+    dom_carriers_hit = {c: 0 for c in domestic.CARRIERS}
+    for item in final:
+        entry = dom_map.get(domestic.target_key(item["node"]))
+        if not isinstance(entry, dict):
+            continue
+        carriers = entry.get("carriers") or {}
+        for carrier in domestic.CARRIERS:
+            if carriers.get(carrier) is not None:
+                dom_carriers_hit[carrier] += 1
     stats = {
         "updated_at": now,
         "elapsed_s": round(time.monotonic() - started, 1),
@@ -396,6 +448,16 @@ def run():
         "by_protocol": {p: proto_counts.get(p, 0) for p in parse.SUPPORTED},
         "by_source_tier": {str(k): sum(1 for item in final if source_tier(item["node"]) == k) for k in (0, 1, 2, 3)},
         "domain_entry": sum(1 for item in final if not china.is_ip(item["node"].get("host") or "")),
+        "domestic": {
+            "enabled": bool(dom_cfg.get("enabled", True)),
+            "take": int(dom_cfg.get("take", 400)),
+            "candidates": len(dom_targets),
+            "with_result": sum(1 for t in dom_targets if isinstance(dom_map.get(t), dict)),
+            "cache_hits": sum(1 for t in dom_targets if (dom_map.get(t) or {}).get("cached")),
+            "probed": sum(1 for item in final if item.get("cn_tier") is not None),
+            "by_tier": {str(k): dom_out_tiers.get(str(k), 0) for k in ("3", "2", "1", "0", "unknown")},
+            "carriers_hit": dom_carriers_hit,
+        },
         "top": [
             {
                 "protocol": item["node"]["protocol"],
@@ -414,6 +476,7 @@ def run():
                 "cn_priority": cn_priority(item["node"], item.get("china_score", 0)),
                 "source_tier": source_tier(item["node"]),
                 "domain_entry": not china.is_ip(item["node"].get("host") or ""),
+                "cn_tier": item.get("cn_tier"),
             }
             for item in final[:20]
         ],
@@ -426,10 +489,14 @@ def run():
     with open(os.path.join(ROOT, "README.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(readme)
 
+    dom = stats["domestic"]
     print(
-        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} tested={} pure_ok={} output={} asia={} in {}s".format(
+        "[done] raw={} parsed={} unique={} invalid={} unsupported={} alive={} tested={} pure_ok={} output={} asia={} "
+        "domestic(probed={} t3={} t2={} t1={} t0={} unknown={}) in {}s".format(
             raw_lines, len(parsed), len(unique), invalid, unsupported, len(alive), speed_tested, len(real),
-            len(final), stats["asia_output"], stats["elapsed_s"],
+            len(final), stats["asia_output"],
+            dom["probed"], dom["by_tier"]["3"], dom["by_tier"]["2"], dom["by_tier"]["1"],
+            dom["by_tier"]["0"], dom["by_tier"]["unknown"], stats["elapsed_s"],
         )
     )
     return 0
