@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "updated_at": "2027-01-02T11:23:23Z",
+  "rounds": [
+    {
+      "ts": 1798889003.8573103,
+      "time": "2027-01-02T11:23:23Z",
+      "sources": {
+        "free-nodes/v2rayfree": {
+          "lines": 20,
+          "parsed": 20,
+          "unique": 20,
+          "alive": 16,
+          "tested": 6,
+          "latency_ok": 2,
+          "pure": 2,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "mfuu/FreeProxies": {
+          "lines": 152,
+          "parsed": 62,
+          "unique": 58,
+          "alive": 42,
+          "tested": 8,
+          "latency_ok": 2,
+          "pure": 0,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "Pawdroid/Free-servers": {
+          "lines": 10,
+          "parsed": 10,
+          "unique": 9,
+          "alive": 9,
+          "tested": 6,
+          "latency_ok": 2,
+          "pure": 2,
+          "final": 2,
+          "domestic_tier3": 1,
+          "fetch_fail": 0
+        },
+        "ripaojiedian/freenode": {
+          "lines": 14,
+          "parsed": 14,
+          "unique": 13,
+          "alive": 13,
+          "tested": 13,
+          "latency_ok": 11,
+          "pure": 10,
+          "final": 8,
+          "domestic_tier3": 8,
+          "fetch_fail": 0
+        },
+        "peasoft/NoMoreWalls": {
+          "lines": 495,
+          "parsed": 297,
+          "unique": 293,
+          "alive": 269,
+          "tested": 107,
+          "latency_ok": 11,
+          "pure": 11,
+          "final": 1,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "ermaozi/get_subscribe": {
+          "lines": 541,
+          "parsed": 337,
+          "unique": 85,
+          "alive": 71,
+          "tested": 57,
+          "latency_ok": 7,
+          "pure": 6,
+          "final": 2,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "0xRadikal/Free-v2ray-Configs": {
+          "lines": 9174,
+          "parsed": 8996,
+          "unique": 8685,
+          "alive": 6890,
+          "tested": 3271,
+          "latency_ok": 2094,
+          "pure": 2036,
+          "final": 164,
+          "domestic_tier3": 35,
+          "fetch_fail": 0
+        },
+        "barry-far/V2ray-Config": {
+          "lines": 5850,
+          "parsed": 5759,
+          "unique": 322,
+          "alive": 231,
+          "tested": 172,
+          "latency_ok": 103,
+          "pure": 93,
+          "final": 6,
+          "domestic_tier3": 2,
+          "fetch_fail": 0
+        },
+        "Barabama/FreeNodes": {
+          "lines": 4661,
+          "parsed": 4519,
+          "unique": 2169,
+          "alive": 1955,
+          "tested": 542,
+          "latency_ok": 276,
+          "pure": 275,
+          "final": 9,
+          "domestic_tier3": 3,
+          "fetch_fail": 0
+        },
+        "mahdibland/V2RayAggregator": {
+          "lines": 4451,
+          "parsed": 4237,
+          "unique": 3720,
+          "alive": 1145,
+          "tested": 559,
+          "latency_ok": 1,
+          "pure": 1,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "MatinGhanbari/v2ray-configs": {
+          "lines": 4001,
+          "parsed": 3953,
+          "unique": 193,
+          "alive": 184,
+          "tested": 21,
+          "latency_ok": 13,
+          "pure": 13,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "ALIILAPRO/v2rayNG-Config": {
+          "lines": 2981,
+          "parsed": 2980,
+          "unique": 130,
+          "alive": 129,
+          "tested": 17,
+          "latency_ok": 17,
+          "pure": 17,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "whoahaow/rjsxrd": {
+          "lines": 2182,
+          "parsed": 2153,
+          "unique": 285,
+          "alive": 282,
+          "tested": 190,
+          "latency_ok": 144,
+          "pure": 142,
+          "final": 6,
+          "domestic_tier3": 5,
+          "fetch_fail": 0
+        },
+        "Leon406/SubCrawler": {
+          "lines": 1750,
+          "parsed": 1750,
+          "unique": 101,
+          "alive": 101,
+          "tested": 6,
+          "latency_ok": 1,
+          "pure": 1,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "ShatakVPN/ConfigForge-V2Ray": {
+          "lines": 2042,
+          "parsed": 1849,
+          "unique": 147,
+          "alive": 142,
+          "tested": 25,
+          "latency_ok": 22,
+          "pure": 21,
+          "final": 2,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        },
+        "haiwanai/free-nodes": {
+          "lines": 117,
+          "parsed": 112,
+          "unique": 0,
+          "alive": 0,
+          "tested": 0,
+          "latency_ok": 0,
+          "pure": 0,
+          "final": 0,
+          "domestic_tier3": 0,
+          "fetch_fail": 0
+        }
+      }
+    }
+  ]
+}
